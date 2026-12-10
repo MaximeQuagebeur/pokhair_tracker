@@ -16,7 +16,7 @@ import { Segmented } from '@/components/ui/segmented';
 import { MOBILE_QUERY, useIsMobile } from '@/hooks/use-is-mobile';
 import { fetchHandTexts, isCloudWeb } from '@/lib/cloud/client';
 import { db } from '@/lib/db';
-import { availableLimits, GAME_OPTIONS } from '@/lib/poker/filters';
+import { availableLimits, GAME_OPTIONS, ROOM_OPTIONS } from '@/lib/poker/filters';
 import {
   DEFAULT_HAND_SEARCH,
   ENDING_OPTIONS,
@@ -63,14 +63,14 @@ function Select<T extends string>({
   );
 }
 
-const FILTER_KEYS = ['date', 'game', 'limit', 'result', 'position', 'preflop', 'ending', 'pot', 'players', 'lastN'] as const;
+const FILTER_KEYS = ['room', 'date', 'game', 'limit', 'result', 'position', 'preflop', 'ending', 'pot', 'players', 'lastN'] as const;
 const labelOf = (options: readonly { value: string; label: string }[], value: string) =>
   options.find((o) => o.value === value)?.label ?? value;
 const HAND_SEPARATOR = '\n\n\n';
 
 type CopyState = { status: 'idle' | 'busy' | 'error' } | { status: 'done'; count: number };
 
-/** Raw Winamax histories of the hands, in list order (the web version downloads missing ones). */
+/** Raw Winamax / Betclic histories of the hands, in list order (the web version downloads missing ones). */
 async function loadHandTexts(ids: string[]): Promise<string[]> {
   const local = await db.handTexts.bulkGet(ids);
   const byId = new Map<string, string>();
@@ -97,7 +97,7 @@ export function HandList() {
   };
 
   const all = useMemo(() => hands ?? [], [hands]);
-  const limits = useMemo(() => availableLimits(all, [], filters.game), [all, filters.game]);
+  const limits = useMemo(() => availableLimits(all, [], filters.game, filters.room), [all, filters.game, filters.room]);
   const limit = limits.includes(filters.limit) ? filters.limit : 'all';
   const filtered = useMemo(() => searchHands(all, { ...filters, limit }), [all, filters, limit]);
 
@@ -144,6 +144,7 @@ export function HandList() {
     FILTER_KEYS.filter((k) => (k === 'limit' ? limit : filters[k]) !== DEFAULT_HAND_SEARCH[k]).length +
     (filters.startingHands.length ? 1 : 0);
   const summary = [
+    filters.room !== 'all' && labelOf(ROOM_OPTIONS, filters.room),
     labelOf(HAND_DATE_OPTIONS, filters.date),
     labelOf(GAME_OPTIONS, filters.game),
     limit !== 'all' && limit,
@@ -163,7 +164,7 @@ export function HandList() {
     return (
       <Card className="flex flex-col items-center gap-4 p-12 text-center max-md:rounded-2xl max-md:p-8">
         <p className="text-muted-foreground">Aucune main importée.</p>
-        <Button onClick={chooseFolder}>
+        <Button onClick={() => chooseFolder()}>
           <FolderOpen />
           Choisir un dossier
         </Button>
@@ -174,6 +175,9 @@ export function HandList() {
   return (
     <div className="flex flex-col gap-4">
       <FilterPanel className="md:hidden" summary={summary} activeCount={activeCount}>
+        <FilterField label="Room">
+          <Segmented fill value={filters.room} options={ROOM_OPTIONS} onChange={(v) => setFilter('room', v)} />
+        </FilterField>
         <FilterField label="Période">
           <Segmented fill value={filters.date} options={HAND_DATE_OPTIONS} onChange={(v) => setFilter('date', v)} />
         </FilterField>
@@ -287,6 +291,7 @@ export function HandList() {
 
       <Card className="flex flex-col gap-3 p-4 max-md:hidden">
         <div className="flex flex-wrap items-center gap-3">
+          <Segmented value={filters.room} options={ROOM_OPTIONS} onChange={(v) => setFilter('room', v)} />
           <Segmented value={filters.date} options={HAND_DATE_OPTIONS} onChange={(v) => setFilter('date', v)} />
           {filters.date === 'custom' && (
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -382,7 +387,7 @@ export function HandList() {
             size="sm"
             onClick={copyAll}
             disabled={!filtered.length || copy.status === 'busy'}
-            title="Copier l'historique Winamax brut de toutes les mains filtrées"
+            title="Copier l'historique brut de toutes les mains filtrées"
             className="max-md:h-9 max-md:rounded-full"
           >
             {copy.status === 'done' ? <Check /> : <Copy />}

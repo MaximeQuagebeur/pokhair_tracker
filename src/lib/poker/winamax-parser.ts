@@ -1,7 +1,7 @@
 import { cardToString, parseCards } from './cards';
 import { buildPots, expectedWinnings } from './equity';
 import { assignPositions, STEAL_POSITIONS } from './positions';
-import type { EndStreet, GameType, HandRecord, HandText, TournamentRecord } from './types';
+import type { EndStreet, GameType, HandRecord, HandText, Room, TournamentRecord } from './types';
 
 type Street = 'blinds' | 'preflop' | 'flop' | 'turn' | 'river' | 'showdown' | 'summary';
 
@@ -94,6 +94,7 @@ export function parseTournamentSummary(block: string, sourceFile = ''): Tourname
 
   return {
     id: head[2],
+    room: 'winamax',
     name,
     gameType: /expresso/i.test(name) ? 'expresso' : 'tournament',
     limit: buyInLabel(buyIn),
@@ -143,7 +144,7 @@ function add(map: Map<string, number>, key: string, value: number) {
   map.set(key, (map.get(key) ?? 0) + value);
 }
 
-export function parseHand(block: string, sourceFile = ''): HandRecord | null {
+export function parseHand(block: string, sourceFile = '', room: Room = 'winamax'): HandRecord | null {
   const lines = block.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   const header = HEADER_RE.exec(lines[0]);
   if (!header) return null;
@@ -424,6 +425,7 @@ export function parseHand(block: string, sourceFile = ''): HandRecord | null {
 
   return {
     id,
+    room,
     timestamp,
     table,
     game,

@@ -1,4 +1,5 @@
 import Dexie, { type Table } from 'dexie';
+import { isBetclicHistory, parseBetclicFile } from './poker/betclic-parser';
 import { parseWinamaxFile } from './poker/winamax-parser';
 import type { HandRecord, HandText, TournamentRecord } from './poker/types';
 
@@ -80,6 +81,12 @@ class PokhairDB extends Dexie {
       .upgrade(async (tx) => {
         await tx.table('files').clear();
       });
+    // v10 tags every record with its room (Winamax / Betclic): re-parse every file.
+    this.version(10)
+      .stores({})
+      .upgrade(async (tx) => {
+        await tx.table('files').clear();
+      });
   }
 }
 
@@ -92,7 +99,8 @@ const sameRecord = (a: unknown, b: unknown) => a !== undefined && JSON.stringify
  * Returns only the records that are new or changed, to be pushed to the cloud.
  */
 export async function ingestFile(file: { path: string; size: number; mtimeMs: number }, text: string) {
-  const { hands, texts, tournaments, errors } = parseWinamaxFile(text, file.path);
+  const parse = isBetclicHistory(text) ? parseBetclicFile : parseWinamaxFile;
+  const { hands, texts, tournaments, errors } = parse(text, file.path);
   if (errors.length) console.warn(`[parser] ${file.path}`, errors);
   return db.transaction('rw', [db.hands, db.handTexts, db.tournaments, db.files], async () => {
     const [oldHands, oldTexts, oldTournaments] = await Promise.all([

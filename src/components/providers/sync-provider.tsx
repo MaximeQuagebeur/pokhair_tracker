@@ -10,9 +10,12 @@ import {
   pushAllToCloud,
   pushChanges,
 } from '@/lib/cloud/client';
+import type { Room } from '@/lib/poker/types';
 import type { CloudStatus } from '@/types/pokhair';
 
-const FOLDER_KEY = 'pokhair.folder';
+const ROOMS: Room[] = ['winamax', 'betclic'];
+const FOLDER_KEYS: Record<Room, string> = { winamax: 'pokhair.folder', betclic: 'pokhair.folder.betclic' };
+const NO_FOLDERS: Record<Room, string | null> = { winamax: null, betclic: null };
 
 export type SyncStatus = 'no-folder' | 'idle' | 'syncing' | 'error';
 
@@ -20,7 +23,8 @@ interface SyncState {
   isDesktop: boolean;
   /** PWA served by Vercel: data comes from Turso. */
   isCloudWeb: boolean;
-  folder: string | null;
+  /** History folder of each room (null = not configured). */
+  folders: Record<Room, string | null>;
   status: SyncStatus;
   progress: { done: number; total: number };
   lastSync: Date | null;
@@ -28,7 +32,7 @@ interface SyncState {
   /** Desktop only: Turso connection (null until loaded). */
   cloud: CloudStatus | null;
   cloudError: string | null;
-  chooseFolder: () => Promise<void>;
+  chooseFolder: (room?: Room) => Promise<void>;
   resync: (full?: boolean) => Promise<void>;
   refreshCloud: () => Promise<void>;
   pushAll: () => Promise<void>;
@@ -45,11 +49,13 @@ export function useSync() {
 
 const yieldToUi = () => new Promise((resolve) => setTimeout(resolve, 0));
 const RECENT_MS = 24 * 60 * 60 * 1000;
+const savedFolders = () =>
+  Object.fromEntries(ROOMS.map((room) => [room, localStorage.getItem(FOLDER_KEYS[room])])) as Record<Room, string | null>;
 
 export function SyncProvider({ children }: { children: ReactNode }) {
   const [isDesktop, setIsDesktop] = useState(false);
   const [cloudWeb, setCloudWeb] = useState(false);
-  const [folder, setFolder] = useState<string | null>(null);
+  const [folders, setFolders] = useState(NO_FOLDERS);
   const [status, setStatus] = useState<SyncStatus>('no-folder');
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [lastSync, setLastSync] = useState<Date | null>(null);
@@ -60,6 +66,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   const pending = useRef(false);
   const cloudOn = useRef(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const importRoom = useRef<Room>('winamax');
 
   /** Cloud failures never block the local sync: they are reported separately. */
   const pushSafely = useCallback(async (push: () => Promise<void>) => {
@@ -72,7 +79,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const syncFolder = useCallback(async (dir: string, full = false, rereadRecent = false) => {
+  /** Incremental import of every configured room folder. */
+  const syncFolders = useCallback(async (full = false, rereadRecent = false) => {
     const api = window.pokhair;
     if (!api) return;
     if (running.current) {
@@ -86,8 +94,9 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       if (cloudNeedsFullPush()) await pushSafely(() => pushAllToCloud());
       do {
         pending.current = false;
+        const dirs = Object.entries(savedFolders()).filter((e): e is [Room, string] => !!e[1]);
         if (full) await db.files.clear();
-        const files = await api.openFolder(dir);
+        const files = (await Promise.all(dirs.map(([room, dir]) => api.openFolder(dir, room)))).flat();
         const known = new Map((await db.files.toArray()).map((f) => [f.path, f]));
         const changed = files.filter((f) => {
           const k = known.get(f.path);
@@ -160,7 +169,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     if (!files.length) return;
     setStatus('syncing');
     setError(null);
-    setFolder(files[0].webkitRelativePath.split('/')[0] || 'Import navigateur');
+    setFolders((prev) => ({ ...prev, [importRoom.current]: files[0].webkitRelativePath.split('/')[0] || 'Import navigateur' }));
     try {
       setProgress({ done: 0, total: files.length });
       for (let i = 0; i < files.length; i++) {
@@ -182,7 +191,6 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     setIsDesktop(!!api);
     if (isCloudWeb()) {
       setCloudWeb(true);
-      setFolder('Cloud Turso');
       void pullCloud();
       // Home-screen apps are resumed rather than reloaded: refresh when brought back to the foreground.
       const onVisible = () => document.visibilityState === 'visible' && void pullCloud();
@@ -190,35 +198,37 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       return () => document.removeEventListener('visibilitychange', onVisible);
     }
     if (!api) return;
-    const saved = localStorage.getItem(FOLDER_KEY);
+    const saved = savedFolders();
+    const hasFolder = ROOMS.some((room) => saved[room]);
     void refreshCloud().finally(() => {
-      if (saved) void syncFolder(saved);
+      if (hasFolder) void syncFolders();
     });
-    if (saved) setFolder(saved);
-    return api.onFolderChanged(() => {
-      const current = localStorage.getItem(FOLDER_KEY);
-      if (current) void syncFolder(current);
-    });
-  }, [syncFolder, pullCloud, refreshCloud]);
+    setFolders(saved);
+    return api.onFolderChanged(() => void syncFolders());
+  }, [syncFolders, pullCloud, refreshCloud]);
 
-  const chooseFolder = useCallback(async () => {
-    const api = window.pokhair;
-    if (!api) {
-      fileInput.current?.click();
-      return;
-    }
-    const dir = await api.selectFolder();
-    if (!dir) return;
-    localStorage.setItem(FOLDER_KEY, dir);
-    setFolder(dir);
-    await syncFolder(dir);
-  }, [syncFolder]);
+  const chooseFolder = useCallback(
+    async (room: Room = 'winamax') => {
+      const api = window.pokhair;
+      if (!api) {
+        importRoom.current = room;
+        fileInput.current?.click();
+        return;
+      }
+      const dir = await api.selectFolder(room);
+      if (!dir) return;
+      localStorage.setItem(FOLDER_KEYS[room], dir);
+      setFolders((prev) => ({ ...prev, [room]: dir }));
+      await syncFolders();
+    },
+    [syncFolders],
+  );
 
   const resync = useCallback(
     async (full = false) => {
-      if (folder && window.pokhair) await syncFolder(folder, full, true);
+      if (window.pokhair) await syncFolders(full, true);
     },
-    [folder, syncFolder],
+    [syncFolders],
   );
 
   return (
@@ -226,7 +236,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       value={{
         isDesktop,
         isCloudWeb: cloudWeb,
-        folder,
+        folders,
         status,
         progress,
         lastSync,

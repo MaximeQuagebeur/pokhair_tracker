@@ -1,7 +1,8 @@
-import type { GameType, HandRecord, TournamentRecord } from './types';
+import type { GameType, HandRecord, Room, TournamentRecord } from './types';
 
 export type DateRange = 'today' | 'yesterday' | 'month' | 'year' | 'all';
 export type GameFilter = 'all' | GameType;
+export type RoomFilter = 'all' | Room;
 
 export interface HandFilters {
   date: DateRange;
@@ -10,7 +11,18 @@ export interface HandFilters {
   limit: string;
   /** Keep only the N most recent matching hands (0 / undefined = all). */
   lastN?: number;
+  /** Undefined (filters persisted before Betclic support) = all rooms. */
+  room?: RoomFilter;
 }
+
+export const ROOM_OPTIONS: { value: RoomFilter; label: string }[] = [
+  { value: 'winamax', label: 'Winamax' },
+  { value: 'betclic', label: 'Betclic' },
+  { value: 'all', label: 'Toutes' },
+];
+
+export const roomOf = (item: { room?: Room }): Room => item.room ?? 'winamax';
+export const matchesRoom = (item: { room?: Room }, room: RoomFilter = 'all') => room === 'all' || roomOf(item) === room;
 
 export const DATE_OPTIONS: { value: DateRange; label: string }[] = [
   { value: 'today', label: "Aujourd'hui" },
@@ -61,6 +73,7 @@ export function filterHands(hands: HandRecord[], filters: HandFilters, now = new
     (h) =>
       h.timestamp >= start &&
       h.timestamp < end &&
+      matchesRoom(h, filters.room) &&
       (filters.game === 'all' || h.gameType === filters.game) &&
       (filters.limit === 'all' || h.limit === filters.limit),
   );
@@ -80,6 +93,7 @@ export function filterTournaments(
       t.startTime >= start &&
       t.startTime < end &&
       t.endTime >= since &&
+      matchesRoom(t, filters.room) &&
       (filters.game === 'all' || t.gameType === filters.game) &&
       (filters.limit === 'all' || t.limit === filters.limit),
   );
@@ -88,15 +102,16 @@ export function filterTournaments(
 const GAME_ORDER: Record<GameType, number> = { cash: 0, expresso: 1, tournament: 2 };
 const limitValue = (limit: string) => Number.parseFloat(limit.replace(/^\D+/, '').replace(',', '.')) || 0;
 
-/** Distinct limits present in hands and tournaments for the selected game, sorted by game then stake. */
+/** Distinct limits present in hands and tournaments for the selected game and room, sorted by game then stake. */
 export function availableLimits(
   hands: HandRecord[],
   tournaments: TournamentRecord[],
   game: GameFilter,
+  room: RoomFilter = 'all',
 ): string[] {
   const limits = new Map<string, GameType>();
   for (const item of [...hands, ...tournaments]) {
-    if (game === 'all' || item.gameType === game) limits.set(item.limit, item.gameType);
+    if ((game === 'all' || item.gameType === game) && matchesRoom(item, room)) limits.set(item.limit, item.gameType);
   }
   return [...limits.entries()]
     .sort(([a, ga], [b, gb]) => GAME_ORDER[ga] - GAME_ORDER[gb] || limitValue(a) - limitValue(b) || a.localeCompare(b))

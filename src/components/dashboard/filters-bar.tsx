@@ -1,6 +1,6 @@
 import { LastHandsInput } from '@/components/ui/last-hands-input';
 import { Segmented } from '@/components/ui/segmented';
-import { DATE_OPTIONS, GAME_OPTIONS, type HandFilters } from '@/lib/poker/filters';
+import { DATE_OPTIONS, GAME_OPTIONS, ROOM_OPTIONS, type HandFilters } from '@/lib/poker/filters';
 
 interface FiltersBarProps {
   filters: HandFilters;
@@ -11,6 +11,7 @@ interface FiltersBarProps {
 export function FiltersBar({ filters, limits, onChange }: FiltersBarProps) {
   return (
     <div className="flex flex-wrap items-center gap-3">
+      <Segmented value={filters.room ?? 'all'} options={ROOM_OPTIONS} onChange={(room) => onChange({ ...filters, room })} />
       <Segmented value={filters.date} options={DATE_OPTIONS} onChange={(date) => onChange({ ...filters, date })} />
       <Segmented
         value={filters.game}

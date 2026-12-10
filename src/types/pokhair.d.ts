@@ -1,4 +1,4 @@
-import type { HandRecord, HandText, TournamentRecord } from '@/lib/poker/types';
+import type { HandRecord, HandText, Room, TournamentRecord } from '@/lib/poker/types';
 
 export interface HandFileInfo {
   path: string;
@@ -13,8 +13,9 @@ export interface CloudStatus {
 
 /** API exposed by electron/preload.ts. Undefined when running in a plain browser. */
 export interface PokhairApi {
-  selectFolder(): Promise<string | null>;
-  openFolder(dir: string): Promise<HandFileInfo[]>;
+  selectFolder(room: Room): Promise<string | null>;
+  /** Lists the .txt files of `dir` and watches it as the history folder of `room`. */
+  openFolder(dir: string, room: Room): Promise<HandFileInfo[]>;
   readFile(filePath: string): Promise<string>;
   cloudStatus(): Promise<CloudStatus>;
   /** Validates then stores the Turso credentials (token encrypted in the main process, never returned). */

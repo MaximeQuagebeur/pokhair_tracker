@@ -1,9 +1,10 @@
 export type GameType = 'cash' | 'tournament' | 'expresso';
+export type Room = 'winamax' | 'betclic';
 export type Position = 'UTG' | 'MP' | 'HJ' | 'CO' | 'BTN' | 'SB' | 'BB';
 /** Last street of the hand ('showdown' when cards were shown down). */
 export type EndStreet = 'preflop' | 'flop' | 'turn' | 'river' | 'showdown';
 
-/** Original Winamax text of a hand, used by the replayer. */
+/** Original text of a hand (Winamax or Betclic format), used by the replayer. */
 export interface HandText {
   id: string;
   text: string;
@@ -13,6 +14,8 @@ export interface HandText {
 export interface TournamentRecord {
   /** Winamax tournament id (e.g. `1174072266`). */
   id: string;
+  /** Absent on records synced before Betclic support: Winamax. */
+  room?: Room;
   name: string;
   gameType: Exclude<GameType, 'cash'>;
   /** Same label as `HandRecord.limit` for tournaments ("0,25€", "Freeroll"). */
@@ -32,8 +35,10 @@ export interface TournamentRecord {
 }
 
 export interface HandRecord {
-  /** Winamax HandId (e.g. `22989145-288-1790794436`). */
+  /** Winamax HandId (e.g. `22989145-288-1790794436`) or Betclic Hand ID. */
   id: string;
+  /** Absent on records synced before Betclic support: Winamax. */
+  room?: Room;
   /** Epoch ms (UTC). */
   timestamp: number;
   table: string;

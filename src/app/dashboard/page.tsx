@@ -13,7 +13,14 @@ import { FilterField, FilterPanel, mobileSelectClass } from '@/components/ui/fil
 import { LastHandsInput } from '@/components/ui/last-hands-input';
 import { Segmented } from '@/components/ui/segmented';
 import { db } from '@/lib/db';
-import { availableLimits, DATE_OPTIONS, filterHands, filterTournaments, GAME_OPTIONS } from '@/lib/poker/filters';
+import {
+  availableLimits,
+  DATE_OPTIONS,
+  filterHands,
+  filterTournaments,
+  GAME_OPTIONS,
+  ROOM_OPTIONS,
+} from '@/lib/poker/filters';
 import { buildCurves, buildTournamentCurve, computeStats, curveExtremes, type Unit } from '@/lib/poker/stats';
 import { useDashboardStore } from '@/stores/useDashboardStore';
 
@@ -35,21 +42,22 @@ export default function DashboardPage() {
     [hands],
   );
   const allTournaments = useMemo(() => tournaments ?? [], [tournaments]);
+  const room = filters.room ?? 'all';
   const limits = useMemo(
-    () => availableLimits(sorted, allTournaments, filters.game),
-    [sorted, allTournaments, filters.game],
+    () => availableLimits(sorted, allTournaments, filters.game, room),
+    [sorted, allTournaments, filters.game, room],
   );
   const limit = limits.includes(filters.limit) ? filters.limit : 'all';
   const lastN = filters.lastN ?? 0;
   const filtered = useMemo(
-    () => filterHands(sorted, { date: filters.date, game: filters.game, limit, lastN }),
-    [sorted, filters.date, filters.game, limit, lastN],
+    () => filterHands(sorted, { date: filters.date, game: filters.game, limit, lastN, room }),
+    [sorted, filters.date, filters.game, limit, lastN, room],
   );
   // With "last N hands", tournaments are limited to the time window of those hands.
   const since = lastN > 0 && filtered.length >= lastN ? filtered[0].timestamp : -Infinity;
   const filteredTournaments = useMemo(
-    () => filterTournaments(allTournaments, { date: filters.date, game: filters.game, limit }, undefined, since),
-    [allTournaments, filters.date, filters.game, limit, since],
+    () => filterTournaments(allTournaments, { date: filters.date, game: filters.game, limit, room }, undefined, since),
+    [allTournaments, filters.date, filters.game, limit, room, since],
   );
 
   const mode: StatsMode = filters.game === 'cash' ? 'cash' : filters.game === 'all' ? 'all' : 'tournament';
@@ -80,6 +88,7 @@ export default function DashboardPage() {
     { value: 'date', label: 'Dates' },
   ] as const;
   const summary = [
+    room !== 'all' && ROOM_OPTIONS.find((o) => o.value === room)?.label,
     DATE_OPTIONS.find((o) => o.value === filters.date)?.label,
     GAME_OPTIONS.find((o) => o.value === filters.game)?.label,
     limit === 'all' ? 'Toutes limites' : limit,
@@ -88,7 +97,7 @@ export default function DashboardPage() {
   ]
     .filter(Boolean)
     .join(' · ');
-  const activeCount = [filters.date !== 'all', filters.game !== 'all', limit !== 'all', lastN > 0].filter(Boolean).length;
+  const activeCount = [room !== 'all', filters.date !== 'all', filters.game !== 'all', limit !== 'all', lastN > 0].filter(Boolean).length;
 
   return (
     <div className="flex flex-col gap-5 max-md:gap-4">
@@ -98,7 +107,9 @@ export default function DashboardPage() {
             <span className="md:hidden">Statistiques</span>
             <span className="max-md:hidden">Statistiques & Graphiques</span>
           </h1>
-          <p className="text-sm text-muted-foreground">Winamax</p>
+          <p className="text-sm text-muted-foreground">
+            {room === 'all' ? 'Winamax · Betclic' : ROOM_OPTIONS.find((o) => o.value === room)?.label}
+          </p>
         </div>
         <div className="flex items-center gap-3 max-md:hidden">
           <Segmented value={axis} options={axisOptions} onChange={setAxis} />
@@ -109,7 +120,7 @@ export default function DashboardPage() {
       {isEmpty ? (
         <Card className="flex flex-col items-center gap-4 p-12 text-center max-md:rounded-2xl max-md:p-8">
           <p className="text-muted-foreground">
-            Aucune main importée. Sélectionnez votre dossier d&apos;historique Winamax dans les réglages pour commencer.
+            Aucune main importée. Sélectionnez votre dossier d&apos;historique Winamax ou Betclic dans les réglages pour commencer.
           </p>
           <Link href="/settings" className={buttonVariants()}>
             <Settings />
@@ -122,6 +133,9 @@ export default function DashboardPage() {
             <FiltersBar filters={{ ...filters, limit }} limits={limits} onChange={setFilters} />
           </div>
           <FilterPanel className="md:hidden" summary={summary} activeCount={activeCount}>
+            <FilterField label="Room">
+              <Segmented fill value={room} options={ROOM_OPTIONS} onChange={(r) => setFilters({ ...filters, room: r })} />
+            </FilterField>
             <FilterField label="Période">
               <Segmented fill value={filters.date} options={DATE_OPTIONS} onChange={(date) => setFilters({ ...filters, date })} />
             </FilterField>

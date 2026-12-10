@@ -1,5 +1,5 @@
 import { handClass } from './cards';
-import { lastHands, type GameFilter } from './filters';
+import { lastHands, matchesRoom, type GameFilter, type RoomFilter } from './filters';
 import type { EndStreet, HandRecord, Position } from './types';
 
 export type ResultFilter = 'all' | 'won' | 'lost';
@@ -12,6 +12,7 @@ export type SortKey = 'date' | 'net' | 'netBB';
 export type SortDir = 'asc' | 'desc';
 
 export interface HandSearchFilters {
+  room: RoomFilter;
   game: GameFilter;
   limit: string;
   result: ResultFilter;
@@ -33,6 +34,7 @@ export interface HandSearchFilters {
 }
 
 export const DEFAULT_HAND_SEARCH: HandSearchFilters = {
+  room: 'all',
   game: 'all',
   limit: 'all',
   result: 'all',
@@ -180,6 +182,7 @@ export function searchHands(hands: HandRecord[], f: HandSearchFilters, now = new
     (h) =>
       h.timestamp >= start &&
       h.timestamp < end &&
+      matchesRoom(h, f.room) &&
       (f.game === 'all' || h.gameType === f.game) &&
       (f.limit === 'all' || h.limit === f.limit) &&
       (f.result === 'all' || (f.result === 'won' ? h.net > 0 : h.net < 0)) &&

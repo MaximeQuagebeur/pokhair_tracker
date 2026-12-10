@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   AlertTriangle,
@@ -94,6 +94,36 @@ function SyncIndicator() {
 
 const inputClass =
   'h-11 w-full rounded-md border bg-background px-3 text-base text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring md:h-9 md:text-sm';
+
+function FolderRow({
+  label,
+  folder,
+  hint,
+  busy,
+  onChoose,
+}: {
+  label: string;
+  folder: string | null;
+  hint: ReactNode;
+  busy: boolean;
+  onChoose: () => void;
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <span className="text-sm font-medium">{label}</span>
+      <p className="text-sm text-muted-foreground">{hint}</p>
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="min-w-0 flex-1 truncate rounded-md border bg-muted/40 px-3 py-2 font-mono text-xs" title={folder ?? undefined}>
+          {folder ?? 'Aucun dossier'}
+        </span>
+        <Button onClick={onChoose} disabled={busy}>
+          <FolderOpen />
+          Choisir
+        </Button>
+      </div>
+    </div>
+  );
+}
 
 /** Desktop: Turso credentials (stored encrypted by the Electron main process). */
 function DesktopCloudCard() {
@@ -242,7 +272,8 @@ function WebCloudCard() {
 }
 
 export default function SettingsPage() {
-  const { folder, isDesktop, isCloudWeb, status, chooseFolder, resync } = useSync();
+  const { folders, isDesktop, isCloudWeb, status, chooseFolder, resync } = useSync();
+  const hasFolder = !!(folders.winamax || folders.betclic);
   const handCount = useLiveQuery(() => db.hands.count(), []);
   const tournamentCount = useLiveQuery(() => db.tournaments.count(), []);
   const fileCount = useLiveQuery(() => db.files.count(), []);
@@ -274,31 +305,40 @@ export default function SettingsPage() {
       {!isCloudWeb && (
       <Card>
         <CardHeader>
-          <CardTitle>Dossier d&apos;historique</CardTitle>
-          <CardDescription>
-            Dossier <span className="font-mono">history</span> de Winamax, surveillé en temps réel.
-            <br />
-            macOS : <span className="font-mono">~/Library/Application Support/winamax/documents/accounts/&lt;pseudo&gt;/history</span>
-            <br />
-            Windows : <span className="font-mono">%APPDATA%\winamax\documents\accounts\&lt;pseudo&gt;\history</span>
-          </CardDescription>
+          <CardTitle>Dossiers d&apos;historique</CardTitle>
+          <CardDescription>Un dossier par room, surveillé en temps réel.</CardDescription>
         </CardHeader>
-        <CardContent className="flex flex-col gap-3">
+        <CardContent className="flex flex-col gap-5">
+          <FolderRow
+            label="Winamax"
+            folder={folders.winamax}
+            busy={busy}
+            onChoose={() => chooseFolder('winamax')}
+            hint={
+              <>
+                Dossier <span className="font-mono">history</span> de Winamax.
+                <br />
+                macOS : <span className="font-mono">~/Library/Application Support/winamax/documents/accounts/&lt;pseudo&gt;/history</span>
+                <br />
+                Windows : <span className="font-mono">%APPDATA%\winamax\documents\accounts\&lt;pseudo&gt;\history</span>
+              </>
+            }
+          />
+          <FolderRow
+            label="Betclic"
+            folder={folders.betclic}
+            busy={busy}
+            onChoose={() => chooseFolder('betclic')}
+            hint="Dossier contenant les historiques de mains Betclic Poker (.txt)."
+          />
           <div className="flex flex-wrap items-center gap-3">
-            <span className="min-w-0 flex-1 truncate rounded-md border bg-muted/40 px-3 py-2 font-mono text-xs" title={folder ?? undefined}>
-              {folder ?? 'Aucun dossier'}
-            </span>
-            {isDesktop && folder && (
+            <SyncIndicator />
+            {isDesktop && hasFolder && (
               <Button variant="outline" size="icon" onClick={() => resync()} disabled={busy} title="Resynchroniser">
                 <RefreshCw />
               </Button>
             )}
-            <Button onClick={chooseFolder} disabled={busy}>
-              <FolderOpen />
-              Choisir
-            </Button>
           </div>
-          <SyncIndicator />
         </CardContent>
       </Card>
       )}
@@ -314,7 +354,7 @@ export default function SettingsPage() {
         </CardHeader>
         <CardContent className="flex flex-wrap gap-3">
           {isDesktop && (
-            <Button variant="outline" onClick={() => resync(true)} disabled={busy || !folder}>
+            <Button variant="outline" onClick={() => resync(true)} disabled={busy || !hasFolder}>
               <RefreshCw />
               Réanalyser tous les fichiers
             </Button>

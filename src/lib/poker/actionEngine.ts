@@ -1,3 +1,4 @@
+import { betclicToWinamax, isBetclicHistory } from './betclic-parser';
 import { prettyCard } from './cards';
 import { buildPots } from './equity';
 import { assignPositions, POSITIONS } from './positions';
@@ -114,7 +115,8 @@ interface ParsedHistory {
 }
 
 function parseHistory(text: string): ParsedHistory | null {
-  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const source = isBetclicHistory(text) ? (betclicToWinamax(text) ?? '') : text;
+  const lines = source.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   const header = HEADER_RE.exec(lines[0] ?? '');
   if (!header) return null;
   const [, kind, id, , stakes] = header;
@@ -224,7 +226,7 @@ function parseHistory(text: string): ParsedHistory | null {
 
 const STREET_LABELS: Record<'flop' | 'turn' | 'river', string> = { flop: 'Flop', turn: 'Turn', river: 'River' };
 
-/** Converts a raw Winamax hand history into the chronological states of the replayer. */
+/** Converts a raw Winamax / Betclic hand history into the chronological states of the replayer. */
 export function buildReplay(text: string, unit: ReplayUnit = 'stake'): ReplayerHand | null {
   const h = parseHistory(text);
   if (!h || !h.seats.length) return null;

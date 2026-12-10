@@ -14,9 +14,16 @@ protocol.registerSchemesAsPrivileged([
   { scheme: APP_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },
 ]);
 
+type Room = 'winamax' | 'betclic';
+
 let mainWindow: BrowserWindow | null = null;
-let allowedRoot: string | null = null;
-let watcher: fs.FSWatcher | null = null;
+const roots = new Map<Room, string>();
+const watchers = new Map<Room, fs.FSWatcher>();
+
+function toRoom(value: unknown): Room {
+  if (value === 'winamax' || value === 'betclic') return value;
+  throw new Error(`Room inconnue : ${String(value)}`);
+}
 
 function isInside(root: string, target: string): boolean {
   const rel = path.relative(root, target);
@@ -77,53 +84,68 @@ async function listTxtFiles(dir: string, acc: { path: string; size: number; mtim
 const POLL_INTERVAL_MS = 20_000;
 let pollTimer: NodeJS.Timeout | null = null;
 
-function startWatching(dir: string) {
-  watcher?.close();
-  if (pollTimer) clearInterval(pollTimer);
+function startWatching(room: Room, dir: string) {
+  watchers.get(room)?.close();
+  watchers.delete(room);
   const notify = () => mainWindow?.webContents.send('folder:changed');
-  // fs.watch can miss appends to files held open by Winamax: poll as a fallback (sync is incremental).
-  pollTimer = setInterval(notify, POLL_INTERVAL_MS);
+  // fs.watch can miss appends to files held open by the poker client: poll as a fallback (sync is incremental).
+  pollTimer ??= setInterval(notify, POLL_INTERVAL_MS);
   let timer: NodeJS.Timeout | null = null;
   try {
-    watcher = fs.watch(dir, { recursive: true }, (_event, filename) => {
+    const watcher = fs.watch(dir, { recursive: true }, (_event, filename) => {
       if (filename && !filename.toString().toLowerCase().endsWith('.txt')) return;
       if (timer) clearTimeout(timer);
       timer = setTimeout(notify, 1500);
     });
+    watchers.set(room, watcher);
   } catch (err) {
     console.error('Watcher error', err);
-    watcher = null;
   }
 }
 
+const FOLDER_DIALOGS: Record<Room, { title: string; message: string; defaultPath?: () => string | undefined }> = {
+  winamax: {
+    title: "Choisir le dossier d'historique Winamax",
+    message: 'Les fichiers ne sont pas affichés : sélectionnez simplement le dossier « history ».',
+    defaultPath: defaultWinamaxDir,
+  },
+  betclic: {
+    title: "Choisir le dossier d'historique Betclic",
+    message: "Les fichiers ne sont pas affichés : sélectionnez simplement le dossier d'historique des mains.",
+  },
+};
+
 function registerIpc() {
-  ipcMain.handle('folder:select', async () => {
+  ipcMain.handle('folder:select', async (_e, room: unknown) => {
     if (!mainWindow) return null;
+    const dialogInfo = FOLDER_DIALOGS[toRoom(room)];
     const result = await dialog.showOpenDialog(mainWindow, {
-      title: "Choisir le dossier d'historique Winamax",
-      message: 'Les fichiers ne sont pas affichés : sélectionnez simplement le dossier « history ».',
+      title: dialogInfo.title,
+      message: dialogInfo.message,
       buttonLabel: 'Sélectionner ce dossier',
-      defaultPath: defaultWinamaxDir(),
+      defaultPath: dialogInfo.defaultPath?.(),
       properties: ['openDirectory'],
     });
     if (result.canceled || !result.filePaths[0]) return null;
-    allowedRoot = path.resolve(result.filePaths[0]);
-    return allowedRoot;
+    return path.resolve(result.filePaths[0]);
   });
 
-  ipcMain.handle('folder:open', async (_e, dir: string) => {
+  ipcMain.handle('folder:open', async (_e, dir: string, room: unknown) => {
+    const key = toRoom(room);
     const resolved = path.resolve(String(dir));
     const stat = await fs.promises.stat(resolved).catch(() => null);
     if (!stat?.isDirectory()) throw new Error(`Dossier introuvable : ${resolved}`);
-    allowedRoot = resolved;
-    startWatching(resolved);
+    if (roots.get(key) !== resolved || !watchers.has(key)) {
+      roots.set(key, resolved);
+      startWatching(key, resolved);
+    }
     return listTxtFiles(resolved);
   });
 
   ipcMain.handle('file:read', async (_e, filePath: string) => {
     const resolved = path.resolve(String(filePath));
-    if (!allowedRoot || !isInside(allowedRoot, resolved)) {
-      throw new Error('Accès refusé : fichier hors du dossier sélectionné');
+    if (![...roots.values()].some((root) => isInside(root, resolved))) {
+      throw new Error('Accès refusé : fichier hors des dossiers sélectionnés');
     }
     return fs.promises.readFile(resolved, 'utf-8');
   });
@@ -176,7 +198,9 @@ app.whenReady().then(() => {
 });
 
 app.on('window-all-closed', () => {
-  watcher?.close();
+  for (const w of watchers.values()) w.close();
+  watchers.clear();
   if (pollTimer) clearInterval(pollTimer);
+  pollTimer = null;
   if (process.platform !== 'darwin') app.quit();
 });
