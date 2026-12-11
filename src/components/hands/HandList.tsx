@@ -2,21 +2,22 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { useLiveQuery } from 'dexie-react-hooks';
-import { Check, ChevronLeft, ChevronRight, Copy, FolderOpen, Grid3x3, RotateCcw, Shuffle } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Copy, FolderOpen, Grid3x3, RotateCcw, Shuffle, Tags } from 'lucide-react';
 import { HandTable } from '@/components/hands/HandTable';
 import { PokerTableReplayer } from '@/components/hands/PokerTableReplayer';
 import { StartingHandsPicker } from '@/components/hands/StartingHandsPicker';
+import { HandTagManagerDialog } from '@/components/players/tag-dialogs';
 import { useSync } from '@/components/providers/sync-provider';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { FilterField, FilterPanel, mobileSelectClass } from '@/components/ui/filter-panel';
 import { LastHandsInput } from '@/components/ui/last-hands-input';
 import { Segmented } from '@/components/ui/segmented';
+import { useHandSearch } from '@/hooks/use-hand-search';
 import { MOBILE_QUERY, useIsMobile } from '@/hooks/use-is-mobile';
 import { fetchHandTexts, isCloudWeb } from '@/lib/cloud/client';
 import { db } from '@/lib/db';
-import { availableLimits, GAME_OPTIONS, ROOM_OPTIONS } from '@/lib/poker/filters';
+import { GAME_OPTIONS } from '@/lib/poker/filters';
 import {
   DEFAULT_HAND_SEARCH,
   ENDING_OPTIONS,
@@ -27,7 +28,6 @@ import {
   POT_OPTIONS,
   PREFLOP_OPTIONS,
   RESULT_OPTIONS,
-  searchHands,
   SORT_OPTIONS,
   type SortDir,
   type SortKey,
@@ -63,7 +63,7 @@ function Select<T extends string>({
   );
 }
 
-const FILTER_KEYS = ['room', 'date', 'game', 'limit', 'result', 'position', 'preflop', 'ending', 'pot', 'players', 'lastN'] as const;
+const FILTER_KEYS = ['date', 'game', 'limit', 'result', 'position', 'preflop', 'ending', 'pot', 'players', 'tag', 'lastN'] as const;
 const labelOf = (options: readonly { value: string; label: string }[], value: string) =>
   options.find((o) => o.value === value)?.label ?? value;
 const HAND_SEPARATOR = '\n\n\n';
@@ -82,24 +82,32 @@ async function loadHandTexts(ids: string[]): Promise<string[]> {
 
 export function HandList() {
   const { chooseFolder } = useSync();
-  const { filters, setFilter, resetFilters, selectedHandId, selectHand } = useHandFilterStore();
-  const hands = useLiveQuery(() => db.hands.toArray(), []);
+  const { filters, setFilter, resetFilters, selectedHandId, selectHand, replayHands } = useHandFilterStore();
+  const isMobile = useIsMobile();
+  // The hand open in the replayer stays in the list when its tags stop matching the tag filter.
+  const { hands, all, filtered, room, limits, limit, tag, tagging } = useHandSearch(isMobile === false ? selectedHandId : null);
   const [page, setPage] = useState(0);
   const [rangeOpen, setRangeOpen] = useState(false);
+  const [managingTags, setManagingTags] = useState(false);
   const [copy, setCopy] = useState<CopyState>({ status: 'idle' });
   const router = useRouter();
-  const isMobile = useIsMobile();
 
   const openHand = (id: string) => {
-    selectHand(id);
+    replayHands(id, null);
     // Phones use the portrait replayer page instead of the 16:9 modal.
     if (window.matchMedia(MOBILE_QUERY).matches) router.push('/replayer/');
   };
 
-  const all = useMemo(() => hands ?? [], [hands]);
-  const limits = useMemo(() => availableLimits(all, [], filters.game, filters.room), [all, filters.game, filters.room]);
-  const limit = limits.includes(filters.limit) ? filters.limit : 'all';
-  const filtered = useMemo(() => searchHands(all, { ...filters, limit }), [all, filters, limit]);
+  const tagOptions = useMemo(
+    () => [
+      { value: 'all', label: 'Tous les tags' },
+      { value: 'none', label: 'Sans tag' },
+      ...tagging.tags.map((t) => ({ value: t.id, label: `${t.name} (${tagging.handCounts.get(t.id) ?? 0})` })),
+    ],
+    [tagging.tags, tagging.handCounts],
+  );
+  // Nothing to filter on until a first tag exists.
+  const showTagFilter = tagging.tags.length > 0 || tag !== 'all';
 
   const selectedIndex = selectedHandId ? filtered.findIndex((h) => h.id === selectedHandId) : -1;
   const selected = selectedIndex >= 0 ? filtered[selectedIndex] : all.find((h) => h.id === selectedHandId);
@@ -111,8 +119,8 @@ export function HandList() {
     const pool = filtered.length > 1 ? filtered.filter((h) => h.id !== selectedHandId) : filtered;
     if (pool.length) openHand(pool[Math.floor(Math.random() * pool.length)].id);
   };
-  useEffect(() => setPage(0), [filters]);
-  useEffect(() => setCopy({ status: 'idle' }), [filters]);
+  useEffect(() => setPage(0), [filters, room]);
+  useEffect(() => setCopy({ status: 'idle' }), [filters, room]);
 
   const copyAll = async () => {
     setCopy({ status: 'busy' });
@@ -140,11 +148,10 @@ export function HandList() {
     return { net: cash.reduce((a, h) => a + h.net, 0), bb: cash.reduce((a, h) => a + netBB(h), 0), cash: cash.length };
   }, [filtered]);
 
+  const effective = { ...filters, limit, tag };
   const activeCount =
-    FILTER_KEYS.filter((k) => (k === 'limit' ? limit : filters[k]) !== DEFAULT_HAND_SEARCH[k]).length +
-    (filters.startingHands.length ? 1 : 0);
+    FILTER_KEYS.filter((k) => effective[k] !== DEFAULT_HAND_SEARCH[k]).length + (filters.startingHands.length ? 1 : 0);
   const summary = [
-    filters.room !== 'all' && labelOf(ROOM_OPTIONS, filters.room),
     labelOf(HAND_DATE_OPTIONS, filters.date),
     labelOf(GAME_OPTIONS, filters.game),
     limit !== 'all' && limit,
@@ -156,6 +163,7 @@ export function HandList() {
     filters.preflop !== 'all' && labelOf(PREFLOP_OPTIONS, filters.preflop),
     filters.ending !== 'all' && labelOf(ENDING_OPTIONS, filters.ending),
     filters.pot !== 'all' && labelOf(POT_OPTIONS, filters.pot),
+    tag !== 'all' && (tag === 'none' ? 'Sans tag' : tagging.byId.get(tag)?.name),
   ]
     .filter(Boolean)
     .join(' · ');
@@ -175,9 +183,6 @@ export function HandList() {
   return (
     <div className="flex flex-col gap-4">
       <FilterPanel className="md:hidden" summary={summary} activeCount={activeCount}>
-        <FilterField label="Room">
-          <Segmented fill value={filters.room} options={ROOM_OPTIONS} onChange={(v) => setFilter('room', v)} />
-        </FilterField>
         <FilterField label="Période">
           <Segmented fill value={filters.date} options={HAND_DATE_OPTIONS} onChange={(v) => setFilter('date', v)} />
         </FilterField>
@@ -282,6 +287,19 @@ export function HandList() {
               }}
             />
           </FilterField>
+          {showTagFilter && (
+            <div className="col-span-2">
+              <FilterField label="Tag">
+                <Select
+                  className={mobileSelectClass}
+                  label="Tag"
+                  value={tag}
+                  options={tagOptions}
+                  onChange={(v) => setFilter('tag', v)}
+                />
+              </FilterField>
+            </div>
+          )}
         </div>
         <Button variant="outline" size="lg" className="rounded-xl" onClick={resetFilters} disabled={activeCount === 0}>
           <RotateCcw />
@@ -291,7 +309,6 @@ export function HandList() {
 
       <Card className="flex flex-col gap-3 p-4 max-md:hidden">
         <div className="flex flex-wrap items-center gap-3">
-          <Segmented value={filters.room} options={ROOM_OPTIONS} onChange={(v) => setFilter('room', v)} />
           <Segmented value={filters.date} options={HAND_DATE_OPTIONS} onChange={(v) => setFilter('date', v)} />
           {filters.date === 'custom' && (
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -351,6 +368,7 @@ export function HandList() {
           <Select label="Situation préflop" value={filters.preflop} options={PREFLOP_OPTIONS} onChange={(v) => setFilter('preflop', v)} />
           <Select label="Fin de la main" value={filters.ending} options={ENDING_OPTIONS} onChange={(v) => setFilter('ending', v)} />
           <Select label="Taille du pot" value={filters.pot} options={POT_OPTIONS} onChange={(v) => setFilter('pot', v)} />
+          {showTagFilter && <Select label="Tag" value={tag} options={tagOptions} onChange={(v) => setFilter('tag', v)} />}
           <Select
             label="Tri"
             value={`${filters.sortKey}-${filters.sortDir}` as const}
@@ -385,6 +403,17 @@ export function HandList() {
           <Button
             variant="outline"
             size="sm"
+            onClick={() => setManagingTags(true)}
+            title="Créer, modifier ou supprimer les tags des mains"
+            aria-label="Gérer les tags"
+            className="max-md:size-9 max-md:rounded-full max-md:p-0"
+          >
+            <Tags />
+            <span className="max-md:hidden">Gérer les tags</span>
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
             onClick={copyAll}
             disabled={!filtered.length || copy.status === 'busy'}
             title="Copier l'historique brut de toutes les mains filtrées"
@@ -414,7 +443,7 @@ export function HandList() {
             <Button variant="ghost" size="icon" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)} aria-label="Page précédente">
               <ChevronLeft />
             </Button>
-            <span className="tabular-nums">
+            <span className="whitespace-nowrap tabular-nums">
               {currentPage + 1} / {pageCount}
             </span>
             <Button
@@ -453,6 +482,7 @@ export function HandList() {
           onRandomHand={filtered.length ? randomHand : undefined}
         />
       )}
+      {managingTags && <HandTagManagerDialog onClose={() => setManagingTags(false)} />}
     </div>
   );
 }

@@ -34,6 +34,46 @@ export interface TournamentRecord {
   sourceFile: string;
 }
 
+/** Per-hand decisions of an opponent, defined like the hero's fields of the same name. */
+export const OPPONENT_FLAGS = [
+  'vpip',
+  'pfr',
+  // Called the big blind before any raise (open-limp or over-limp).
+  'limp',
+  'threeBetOpportunity',
+  'threeBet',
+  'threeBetFaced',
+  'foldToThreeBet',
+  // Folded to in CO / BTN / SB.
+  'stealOpportunity',
+  'steal',
+  // In the blinds, first to act facing a steal attempt with no caller.
+  'stealFaced',
+  'foldToSteal',
+  // Preflop aggressor, first to bet the flop.
+  'cbetOpportunity',
+  'cbet',
+  'cbetFaced',
+  'foldToCbet',
+  'sawFlop',
+  'showdown',
+  'wonAtShowdown',
+] as const;
+export type OpponentFlag = (typeof OPPONENT_FLAGS)[number];
+
+/** An opponent dealt into the hand. Flags and counters are only stored when set, to keep records small. */
+export interface HandOpponent extends Partial<Record<OpponentFlag, true>> {
+  name: string;
+  position: Position | null;
+  /** collected - invested, same unit as `HandRecord.net`. */
+  net: number;
+  /** Hole cards shown down. */
+  cards?: string[];
+  /** Postflop bets + raises. */
+  postflopAggression?: number;
+  postflopCalls?: number;
+}
+
 export interface HandRecord {
   /** Winamax HandId (e.g. `22989145-288-1790794436`) or Betclic Hand ID. */
   id: string;
@@ -42,6 +82,8 @@ export interface HandRecord {
   /** Epoch ms (UTC). */
   timestamp: number;
   table: string;
+  /** Table size (5 for a 5-max table). Absent on records synced before it was stored. */
+  maxSeats?: number;
   game: string;
   gameType: GameType;
   /** Cash: "NL2", "PLO10"… ; tournaments: total buy-in ("1€", "Freeroll"). */
@@ -93,5 +135,7 @@ export interface HandRecord {
   heroRake: number;
   /** Hero was all-in at some point of the hand (bet, raise, call or blind). */
   heroAllIn: boolean;
+  /** Players dealt in besides the hero, in seat order. Absent on records synced before the player directory. */
+  opponents?: HandOpponent[];
   sourceFile: string;
 }

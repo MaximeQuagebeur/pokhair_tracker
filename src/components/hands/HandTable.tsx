@@ -1,7 +1,14 @@
-import { ChevronRight } from 'lucide-react';
+'use client';
+
+import { useState } from 'react';
+import { ChevronRight, Tag } from 'lucide-react';
+import { HandTagPills, HandTagsDialog } from '@/components/hands/hand-tags';
 import { MiniCard } from '@/components/hands/PlayingCard';
+import { PreflopActions, PreflopActionsHeader } from '@/components/hands/preflop-actions';
+import { useHandTagging } from '@/hooks/use-hand-tags';
+import type { HandTag } from '@/lib/annotations';
 import { netBB, potBB } from '@/lib/poker/hand-search';
-import type { HandRecord } from '@/lib/poker/types';
+import type { HandOpponent, HandRecord } from '@/lib/poker/types';
 import { cn, formatNumber, formatStake } from '@/lib/utils';
 
 const dateFormat = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'medium' });
@@ -14,24 +21,48 @@ interface HandTableProps {
   hands: HandRecord[];
   selectedId: string | null;
   onSelect: (id: string) => void;
+  /** Adds the position and shown cards of this opponent (player directory). */
+  opponentOf?: (hand: HandRecord) => HandOpponent | undefined;
 }
 
-export function HandTable({ hands, selectedId, onSelect }: HandTableProps) {
+interface TaggedProps extends HandTableProps {
+  tagsOf: (handId: string) => HandTag[];
+}
+
+export function HandTable(props: HandTableProps) {
+  const { byId, idsByHand } = useHandTagging();
+  const [tagging, setTagging] = useState<string | null>(null);
+  const tagsOf = (handId: string) => (idsByHand.get(handId) ?? []).flatMap((id) => byId.get(id) ?? []);
   return (
     <>
-      <MobileHandList hands={hands} selectedId={selectedId} onSelect={onSelect} />
-      <DesktopHandTable hands={hands} selectedId={selectedId} onSelect={onSelect} />
+      <MobileHandList {...props} tagsOf={tagsOf} />
+      <DesktopHandTable {...props} tagsOf={tagsOf} onTag={setTagging} />
+      {tagging && <HandTagsDialog handId={tagging} onClose={() => setTagging(null)} />}
     </>
   );
 }
 
-function MobileHandList({ hands, selectedId, onSelect }: HandTableProps) {
+function OpponentCards({ opponent }: { opponent: HandOpponent | undefined }) {
+  return opponent?.cards?.length ? (
+    <span className="flex gap-0.5">
+      {opponent.cards.map((c) => (
+        <MiniCard key={c} card={c} />
+      ))}
+    </span>
+  ) : (
+    <span className="text-muted-foreground">—</span>
+  );
+}
+
+function MobileHandList({ hands, selectedId, onSelect, opponentOf, tagsOf }: TaggedProps) {
   return (
     <ul className="flex flex-col gap-2 md:hidden">
       {hands.map((h) => {
         const isCash = h.gameType === 'cash';
         const bb = netBB(h);
         const flop = flopOf(h);
+        const opponent = opponentOf?.(h);
+        const tags = tagsOf(h.id);
         return (
           <li key={h.id}>
             <button
@@ -65,6 +96,19 @@ function MobileHandList({ hands, selectedId, onSelect }: HandTableProps) {
                     ))}
                   </div>
                 )}
+                {opponent && (
+                  <div className="mt-1 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                    <span>
+                      {opponent.name} · {opponent.position ?? '—'}
+                    </span>
+                    {opponent.cards?.length ? <OpponentCards opponent={opponent} /> : null}
+                  </div>
+                )}
+                {tags.length > 0 && (
+                  <div className="mt-1">
+                    <HandTagPills tags={tags} max={3} />
+                  </div>
+                )}
               </div>
               <div
                 className={cn(
@@ -84,7 +128,7 @@ function MobileHandList({ hands, selectedId, onSelect }: HandTableProps) {
   );
 }
 
-function DesktopHandTable({ hands, selectedId, onSelect }: HandTableProps) {
+function DesktopHandTable({ hands, selectedId, onSelect, opponentOf, tagsOf, onTag }: TaggedProps & { onTag: (handId: string) => void }) {
   return (
     <div className="overflow-x-auto max-md:hidden">
       <table className="w-full text-sm">
@@ -95,10 +139,14 @@ function DesktopHandTable({ hands, selectedId, onSelect }: HandTableProps) {
             <th className="px-3 py-2 font-medium">Cartes</th>
             <th className="px-3 py-2 font-medium">Flop</th>
             <th className="px-3 py-2 font-medium">Position</th>
-            <th className="px-3 py-2 font-medium">Action préflop</th>
+            {opponentOf && <th className="px-3 py-2 font-medium">Adversaire</th>}
+            <th className="px-3 py-2 font-medium">
+              <PreflopActionsHeader />
+            </th>
             <th className="px-3 py-2 font-medium">Showdown</th>
             <th className="px-3 py-2 text-right font-medium">Pot</th>
             <th className="px-3 py-2 text-right font-medium">Net Won</th>
+            <th className="px-3 py-2 font-medium">Tags</th>
           </tr>
         </thead>
         <tbody>
@@ -106,12 +154,14 @@ function DesktopHandTable({ hands, selectedId, onSelect }: HandTableProps) {
             const isCash = h.gameType === 'cash';
             const bb = netBB(h);
             const flop = flopOf(h);
+            const opponent = opponentOf?.(h);
+            const tags = tagsOf(h.id);
             return (
               <tr
                 key={h.id}
                 onClick={() => onSelect(h.id)}
                 className={cn(
-                  'cursor-pointer border-b border-border/60 transition-colors hover:bg-accent/60',
+                  'group/row cursor-pointer border-b border-border/60 transition-colors hover:bg-accent/60',
                   selectedId === h.id && 'bg-accent',
                 )}
               >
@@ -141,7 +191,17 @@ function DesktopHandTable({ hands, selectedId, onSelect }: HandTableProps) {
                   )}
                 </td>
                 <td className="px-3 py-2 font-medium">{h.heroPosition ?? '—'}</td>
-                <td className="px-3 py-2 font-mono text-xs">{h.preflopActions || '—'}</td>
+                {opponentOf && (
+                  <td className="px-3 py-2">
+                    <div className="flex items-center gap-2">
+                      <span className="w-8 font-medium">{opponent?.position ?? '—'}</span>
+                      <OpponentCards opponent={opponent} />
+                    </div>
+                  </td>
+                )}
+                <td className="px-3 py-2 font-mono text-xs">
+                  <PreflopActions actions={h.preflopActions} />
+                </td>
                 <td className="px-3 py-2">
                   {h.showdown ? (
                     <span className={h.wonAtShowdown ? 'text-emerald-500' : 'text-red-500'}>Oui</span>
@@ -161,6 +221,24 @@ function DesktopHandTable({ hands, selectedId, onSelect }: HandTableProps) {
                 >
                   {signed(formatStake(h.net, isCash), h.net)}
                   <div className="text-xs opacity-80">{signed(formatNumber(bb, 1, ' bb'), bb)}</div>
+                </td>
+                <td className="px-3 py-2">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onTag(h.id);
+                    }}
+                    title={tags.length ? 'Modifier les tags' : 'Taguer cette main'}
+                    aria-label={tags.length ? 'Modifier les tags de la main' : 'Taguer la main'}
+                    className="flex min-h-7 items-center rounded-md focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  >
+                    {tags.length ? (
+                      <HandTagPills tags={tags} />
+                    ) : (
+                      <Tag className="size-4 text-muted-foreground/30 transition-colors group-hover/row:text-muted-foreground" />
+                    )}
+                  </button>
                 </td>
               </tr>
             );

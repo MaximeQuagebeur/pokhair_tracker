@@ -145,7 +145,8 @@ export function betclicToWinamax(block: string): string | null {
   const variant = /omaha/i.test(gameType) ? 'Omaha' : 'Holdem';
   const structure = /^PL|pot limit/i.test(gameType) ? 'pot limit' : /^FL|fixed limit/i.test(gameType) ? 'fixed limit' : 'no limit';
   const tableName = header.get('game name') || header.get('table id') || 'Betclic';
-  const maxSeats = +(/(\d+)\s*max/i.exec(tableName)?.[1] ?? Math.max(...seats.map((s) => s.seat), 2));
+  // Left out when the name does not say it: the replayer then sizes the table from the occupied seats.
+  const tableSize = /(\d+)\s*max/i.exec(tableName)?.[1];
   const button = seats.find((s) => s.tags.includes('BTN'))?.seat ?? 0;
   const hero = seats.find((s) => s.tags.includes('Hero'))?.name;
   const heroCards = hero && holeCards.get(hero);
@@ -154,7 +155,7 @@ export function betclicToWinamax(block: string): string | null {
 
   return [
     `Winamax Poker - CashGame - HandId: #${id} - ${variant} ${structure} (${euros(cents(sb))}/${euros(cents(bb))}) - ${date[1]}/${date[2]}/${date[3]} ${date[4]} UTC`,
-    `Table: '${tableName}' ${maxSeats}-max (real money) Seat #${button} is the button`,
+    `Table: '${tableName}'${tableSize ? ` ${tableSize}-max` : ''} (real money) Seat #${button} is the button`,
     ...seats.map((s) => `Seat ${s.seat}: ${s.name} (${euros(s.stack)})`),
     '*** ANTE/BLINDS ***',
     ...posts,

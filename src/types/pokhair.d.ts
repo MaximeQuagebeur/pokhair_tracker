@@ -1,3 +1,4 @@
+import type { AnnotationKind, AnnotationPayload } from '@/lib/annotations';
 import type { HandRecord, HandText, Room, TournamentRecord } from '@/lib/poker/types';
 
 export interface HandFileInfo {
@@ -11,6 +12,19 @@ export interface CloudStatus {
   url: string | null;
 }
 
+/** Position in a cloud change feed: rows are ordered by (updated_at, id). */
+export interface CloudCursor {
+  stamp: number;
+  id: string;
+}
+
+export interface CloudPage<T> {
+  rows: T[];
+  /** Resume point for the next call (unchanged when there were no new rows). */
+  cursor: CloudCursor;
+  done: boolean;
+}
+
 /** API exposed by electron/preload.ts. Undefined when running in a plain browser. */
 export interface PokhairApi {
   selectFolder(room: Room): Promise<string | null>;
@@ -22,7 +36,15 @@ export interface PokhairApi {
   configureCloud(url: string, token: string): Promise<CloudStatus>;
   disconnectCloud(): Promise<void>;
   /** Upserts records into Turso; resolves with the number of hands sent (0 when not configured). */
-  pushToCloud(payload: { hands: HandRecord[]; texts: HandText[]; tournaments: TournamentRecord[] }): Promise<number>;
+  pushToCloud(
+    payload: {
+      hands: HandRecord[];
+      texts: HandText[];
+      tournaments: TournamentRecord[];
+    } & Partial<AnnotationPayload>,
+  ): Promise<number>;
+  /** Annotations (notes, tags) changed in Turso after `cursor` (unvalidated records). */
+  cloudChanges(kind: AnnotationKind, cursor: CloudCursor): Promise<CloudPage<unknown>>;
   onFolderChanged(callback: () => void): () => void;
 }
 

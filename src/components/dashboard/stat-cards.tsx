@@ -55,7 +55,7 @@ function MiniStat({ label, value, info, align }: { label: string; value: string;
   );
 }
 
-const INFO = {
+export const INFO = {
   winrate:
     'Gain moyen en big blinds pour 100 mains de cash game (bb/100). Au-dessus de 0, vous êtes gagnant. L\'All-in EV donne le même winrate en neutralisant la chance des all-in.',
   net: 'Total encaissé moins total investi, rake déduit. En €, inclut les résultats des tournois et Expresso ; en BB, uniquement le cash game.',

@@ -1,7 +1,23 @@
 import Dexie, { type Table } from 'dexie';
+import {
+  ANNOTATION_KINDS,
+  ANNOTATION_SANITIZERS,
+  handTagKey,
+  isNewer,
+  TAG_NAME_MAX_LENGTH,
+  type AnnotationKind,
+  type AnnotationPayload,
+  type AnnotationRecord,
+  type AnnotationRecords,
+  type HandTag,
+  type HandTagLink,
+  type PlayerNote,
+  type PlayerTag,
+} from './annotations';
 import { isBetclicHistory, parseBetclicFile } from './poker/betclic-parser';
+import { playerKey } from './poker/players';
 import { parseWinamaxFile } from './poker/winamax-parser';
-import type { HandRecord, HandText, TournamentRecord } from './poker/types';
+import type { HandRecord, HandText, Room, TournamentRecord } from './poker/types';
 
 export interface FileRecord {
   path: string;
@@ -17,6 +33,10 @@ class PokhairDB extends Dexie {
   handTexts!: Table<HandText, string>;
   tournaments!: Table<TournamentRecord, string>;
   files!: Table<FileRecord, string>;
+  playerNotes!: Table<PlayerNote, string>;
+  playerTags!: Table<PlayerTag, string>;
+  handTags!: Table<HandTag, string>;
+  handTagLinks!: Table<HandTagLink, string>;
 
   constructor() {
     super('pokhair');
@@ -87,6 +107,18 @@ class PokhairDB extends Dexie {
       .upgrade(async (tx) => {
         await tx.table('files').clear();
       });
+    // v11 extracts the opponents' stats (player directory) and stores notes / tags: re-parse every file.
+    this.version(11)
+      .stores({ playerNotes: 'id, dirty', playerTags: 'id, dirty' })
+      .upgrade(async (tx) => {
+        await tx.table('files').clear();
+      });
+    // v12 stores the table size (maxSeats) and adds the hand tags: re-parse every file.
+    this.version(12)
+      .stores({ handTags: 'id, dirty', handTagLinks: 'id, dirty' })
+      .upgrade(async (tx) => {
+        await tx.table('files').clear();
+      });
   }
 }
 
@@ -127,4 +159,140 @@ export async function clearDatabase() {
     await db.tournaments.clear();
     await db.files.clear();
   });
+}
+
+/** Dispatched on `window` after each local note / tag edit (picked up by the cloud sync). */
+export const ANNOTATIONS_EVENT = 'pokhair-annotations';
+
+/** Edit time that never goes back, even if the clock does. */
+const editStamp = (previous = 0) => Math.max(Date.now(), previous + 1);
+const notifyAnnotations = () => window.dispatchEvent(new Event(ANNOTATIONS_EVENT));
+
+export async function savePlayerNote(room: Room, name: string, patch: Partial<Pick<PlayerNote, 'note' | 'tagId'>>) {
+  const id = playerKey(room, name);
+  await db.transaction('rw', db.playerNotes, async () => {
+    const current = await db.playerNotes.get(id);
+    await db.playerNotes.put({
+      id,
+      room,
+      name,
+      note: '',
+      tagId: null,
+      ...current,
+      ...patch,
+      updatedAt: editStamp(current?.updatedAt),
+      dirty: 1,
+    });
+  });
+  notifyAnnotations();
+}
+
+type TagInput = Pick<PlayerTag, 'name' | 'color' | 'icon'> & { id?: string };
+
+/** Creates (no `id`) or edits a tag of a tag list; returns its id. */
+async function saveTag(table: Table<PlayerTag, string>, tag: TagInput): Promise<string> {
+  const id = tag.id ?? crypto.randomUUID();
+  await db.transaction('rw', table, async () => {
+    const current = await table.get(id);
+    await table.put({
+      id,
+      name: tag.name.trim().slice(0, TAG_NAME_MAX_LENGTH),
+      color: tag.color,
+      icon: tag.icon,
+      updatedAt: editStamp(current?.updatedAt),
+      dirty: 1,
+    });
+  });
+  notifyAnnotations();
+  return id;
+}
+
+async function deleteTag(table: Table<PlayerTag, string>, id: string) {
+  await db.transaction('rw', table, async () => {
+    const current = await table.get(id);
+    if (current) await table.put({ ...current, deleted: true, updatedAt: editStamp(current.updatedAt), dirty: 1 });
+  });
+  notifyAnnotations();
+}
+
+export const savePlayerTag = (tag: TagInput) => saveTag(db.playerTags, tag);
+/** Players still pointing to a deleted tag are shown without tag. */
+export const deletePlayerTag = (id: string) => deleteTag(db.playerTags, id);
+
+export const saveHandTag = (tag: TagInput) => saveTag(db.handTags, tag);
+/** Hands still pointing to a deleted tag are shown without it. */
+export const deleteHandTag = (id: string) => deleteTag(db.handTags, id);
+
+/** Puts a tag on a hand, or takes it off. */
+export async function setHandTag(handId: string, tagId: string, on: boolean) {
+  const id = handTagKey(handId, tagId);
+  await db.transaction('rw', db.handTagLinks, async () => {
+    const current = await db.handTagLinks.get(id);
+    const carried = !!current && !current.deleted;
+    if (carried === on) return;
+    await db.handTagLinks.put({
+      id,
+      handId,
+      tagId,
+      ...(on ? {} : { deleted: true }),
+      updatedAt: editStamp(current?.updatedAt),
+      dirty: 1,
+    });
+  });
+  notifyAnnotations();
+}
+
+const ANNOTATION_TABLES: { [K in AnnotationKind]: Table<AnnotationRecords[K], string> } = {
+  tags: db.playerTags,
+  notes: db.playerNotes,
+  handTags: db.handTags,
+  handTagLinks: db.handTagLinks,
+};
+const annotationTable = (kind: AnnotationKind) => ANNOTATION_TABLES[kind] as unknown as Table<AnnotationRecord, string>;
+
+const withoutDirty = <T extends AnnotationRecord>({ dirty: _, ...record }: T) => record as T;
+
+/** Local edits not pushed to the cloud yet (`all`: every record, for a full re-upload). */
+export async function localAnnotations(all = false): Promise<AnnotationPayload> {
+  const entries = await Promise.all(
+    ANNOTATION_KINDS.map(async (kind) => {
+      const table = annotationTable(kind);
+      const rows = all ? await table.toArray() : await table.where('dirty').equals(1).toArray();
+      return [kind, rows.map(withoutDirty)] as const;
+    }),
+  );
+  return Object.fromEntries(entries) as unknown as AnnotationPayload;
+}
+
+async function clearDirty(table: Table<AnnotationRecord, string>, pushed: AnnotationRecord[]) {
+  const stamps = new Map(pushed.map((r) => [r.id, r.updatedAt]));
+  // Records edited again while the push was in flight stay dirty.
+  await table
+    .where(':id')
+    .anyOf([...stamps.keys()])
+    .modify((record) => {
+      if (stamps.get(record.id) === record.updatedAt) record.dirty = 0;
+    });
+}
+
+export async function markAnnotationsPushed(pushed: AnnotationPayload) {
+  await db.transaction('rw', Object.values(ANNOTATION_TABLES), async () => {
+    for (const kind of ANNOTATION_KINDS) await clearDirty(annotationTable(kind), pushed[kind]);
+  });
+}
+
+async function mergeInto(table: Table<AnnotationRecord, string>, rows: (AnnotationRecord | null)[]) {
+  const remote = rows.filter((r): r is AnnotationRecord => !!r);
+  if (!remote.length) return;
+  await db.transaction('rw', table, async () => {
+    const local = await table.bulkGet(remote.map((r) => r.id));
+    const newer = remote.filter((r, i) => isNewer(r, local[i]));
+    if (newer.length) await table.bulkPut(newer.map((r) => ({ ...r, dirty: 0 })));
+  });
+}
+
+/** Applies the records edited on another device when they are more recent than the local ones. */
+export async function mergeAnnotations(kind: AnnotationKind, rows: unknown[]) {
+  const sanitize: (input: unknown) => AnnotationRecord | null = ANNOTATION_SANITIZERS[kind];
+  await mergeInto(annotationTable(kind), rows.map((row) => sanitize(row)));
 }

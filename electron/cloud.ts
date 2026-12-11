@@ -10,13 +10,54 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS hand_texts (id TEXT PRIMARY KEY, text TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS tournaments (id TEXT PRIMARY KEY, updated_at INTEGER NOT NULL, data TEXT NOT NULL)',
   'CREATE INDEX IF NOT EXISTS tournaments_updated_at ON tournaments (updated_at)',
+  'CREATE TABLE IF NOT EXISTS player_notes (id TEXT PRIMARY KEY, updated_at INTEGER NOT NULL, modified_at INTEGER NOT NULL, data TEXT NOT NULL)',
+  'CREATE INDEX IF NOT EXISTS player_notes_updated_at ON player_notes (updated_at)',
+  'CREATE TABLE IF NOT EXISTS player_tags (id TEXT PRIMARY KEY, updated_at INTEGER NOT NULL, modified_at INTEGER NOT NULL, data TEXT NOT NULL)',
+  'CREATE INDEX IF NOT EXISTS player_tags_updated_at ON player_tags (updated_at)',
+  'CREATE TABLE IF NOT EXISTS hand_tags (id TEXT PRIMARY KEY, updated_at INTEGER NOT NULL, modified_at INTEGER NOT NULL, data TEXT NOT NULL)',
+  'CREATE INDEX IF NOT EXISTS hand_tags_updated_at ON hand_tags (updated_at)',
+  'CREATE TABLE IF NOT EXISTS hand_tag_links (id TEXT PRIMARY KEY, updated_at INTEGER NOT NULL, modified_at INTEGER NOT NULL, data TEXT NOT NULL)',
+  'CREATE INDEX IF NOT EXISTS hand_tag_links_updated_at ON hand_tag_links (updated_at)',
 ];
 const BATCH_SIZE = 200;
+/** Same kinds as ANNOTATION_KINDS in src/lib/annotations.ts (this process cannot import from src). */
+const ANNOTATION_TABLES = {
+  tags: 'player_tags',
+  notes: 'player_notes',
+  handTags: 'hand_tags',
+  handTagLinks: 'hand_tag_links',
+} as const;
+export type AnnotationKind = keyof typeof ANNOTATION_TABLES;
+const ANNOTATION_KINDS = Object.keys(ANNOTATION_TABLES) as AnnotationKind[];
+
+/**
+ * Annotations (notes, tags) are edited on several devices: the most recent edit (`modified_at`) wins.
+ * `updated_at` feeds the change feed: max(previous + 1, write time) keeps it strictly increasing
+ * whatever the writers' clocks, and a new or restored database starts above the devices' cursors.
+ * Same statement as src/lib/cloud/db.ts.
+ */
+function upsertAnnotation(kind: AnnotationKind, row: { id: string; updatedAt: number }): InStatement {
+  const table = ANNOTATION_TABLES[kind];
+  return {
+    sql: `INSERT INTO ${table} (id, updated_at, modified_at, data)
+          VALUES (?, (SELECT MAX(COALESCE(MAX(updated_at), 0) + 1, ?) FROM ${table}), ?, ?)
+          ON CONFLICT (id) DO UPDATE SET updated_at = excluded.updated_at, modified_at = excluded.modified_at, data = excluded.data
+          WHERE excluded.modified_at > ${table}.modified_at`,
+    args: [row.id, Date.now(), row.updatedAt, JSON.stringify(row)],
+  };
+}
 
 export interface CloudPayload {
   hands: { id: string; timestamp: number }[];
   texts: { id: string; text: string }[];
   tournaments: { id: string }[];
+  /** Notes, tags, hand tags… (see ANNOTATION_TABLES). */
+  annotations: Record<AnnotationKind, { id: string; updatedAt: number }[]>;
+}
+
+export interface CloudCursor {
+  stamp: number;
+  id: string;
 }
 
 interface StoredConfig {
@@ -105,6 +146,7 @@ export async function pushToCloud(payload: CloudPayload): Promise<number> {
       sql: 'INSERT OR REPLACE INTO tournaments (id, updated_at, data) VALUES (?, ?, ?)',
       args: [t.id, stamp, JSON.stringify(t)],
     })),
+    ...ANNOTATION_KINDS.flatMap((kind) => payload.annotations[kind].map((row) => () => upsertAnnotation(kind, row))),
   ];
   for (let i = 0; i < statements.length; i += BATCH_SIZE) {
     // Strictly increasing per batch so the mobile pull cursor never skips a transaction committed mid-pull.
@@ -117,7 +159,42 @@ export async function pushToCloud(payload: CloudPayload): Promise<number> {
 
 let lastStamp = 0;
 
+const PULL_LIMIT = 500;
+
+/** Notes, tags… modified after `cursor` (edits from the other devices), oldest first. */
+export async function readAnnotationChanges(kind: AnnotationKind, cursor: CloudCursor) {
+  const db = getClient();
+  if (!db) return { rows: [] as unknown[], cursor, done: true };
+  await ensureSchema(db);
+  const { rows } = await db.execute({
+    sql: `SELECT id, updated_at, data FROM ${ANNOTATION_TABLES[kind]}
+          WHERE updated_at > ? OR (updated_at = ? AND id > ?)
+          ORDER BY updated_at, id LIMIT ?`,
+    args: [cursor.stamp, cursor.stamp, cursor.id, PULL_LIMIT],
+  });
+  const last = rows.at(-1);
+  return {
+    rows: rows.map((r) => JSON.parse(String(r.data)) as unknown),
+    cursor: last ? { stamp: Number(last.updated_at), id: String(last.id) } : cursor,
+    done: rows.length < PULL_LIMIT,
+  };
+}
+
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+
+/** IPC boundary. */
+export function toAnnotationKind(value: unknown): AnnotationKind {
+  if (ANNOTATION_KINDS.some((kind) => kind === value)) return value as AnnotationKind;
+  throw new Error(`Type inconnu : ${String(value)}`);
+}
+
+export function toCursor(value: unknown): CloudCursor {
+  const stamp = isRecord(value) ? Number(value.stamp) : 0;
+  return { stamp: Number.isFinite(stamp) ? stamp : 0, id: isRecord(value) ? String(value.id ?? '') : '' };
+}
+
+const isAnnotation = (v: unknown): v is { id: string; updatedAt: number } =>
+  isRecord(v) && typeof v.id === 'string' && typeof v.updatedAt === 'number' && Number.isFinite(v.updatedAt);
 
 /** IPC boundary: keeps only well-formed records. */
 export function sanitizePayload(input: unknown): CloudPayload {
@@ -132,5 +209,6 @@ export function sanitizePayload(input: unknown): CloudPayload {
     tournaments: list('tournaments').filter(
       (t): t is CloudPayload['tournaments'][number] => isRecord(t) && typeof t.id === 'string',
     ),
+    annotations: Object.fromEntries(ANNOTATION_KINDS.map((kind) => [kind, list(kind).filter(isAnnotation)])) as CloudPayload['annotations'],
   };
 }

@@ -2,7 +2,16 @@ import { app, BrowserWindow, dialog, ipcMain, net, protocol, shell } from 'elect
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { cloudStatus, configureCloud, disconnectCloud, pushToCloud, sanitizePayload } from './cloud';
+import {
+  cloudStatus,
+  configureCloud,
+  disconnectCloud,
+  pushToCloud,
+  readAnnotationChanges,
+  sanitizePayload,
+  toAnnotationKind,
+  toCursor,
+} from './cloud';
 
 const isDev = process.env.ELECTRON_DEV === '1';
 const DEV_URL = 'http://localhost:3000/dashboard/';
@@ -156,6 +165,9 @@ function registerIpc() {
   );
   ipcMain.handle('cloud:disconnect', () => disconnectCloud());
   ipcMain.handle('cloud:push', (_e, payload: unknown) => pushToCloud(sanitizePayload(payload)));
+  ipcMain.handle('cloud:changes', (_e, kind: unknown, cursor: unknown) =>
+    readAnnotationChanges(toAnnotationKind(kind), toCursor(cursor)),
+  );
 }
 
 function createWindow() {

@@ -2,22 +2,21 @@
 
 import Link from 'next/link';
 import { useMemo } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
 import { MobileReplayer } from '@/components/hands/MobileReplayer';
-import { db } from '@/lib/db';
-import { availableLimits } from '@/lib/poker/filters';
-import { searchHands } from '@/lib/poker/hand-search';
+import { useHandSearch } from '@/hooks/use-hand-search';
+import type { HandRecord } from '@/lib/poker/types';
 import { useHandFilterStore } from '@/stores/useHandFilterStore';
 
-/** Replays the hand selected in /hands (or the first one of the active filters). */
+/** Replays the hand selected in /hands or in the player directory (or the first one of the active filters). */
 export default function ReplayerPage() {
-  const { filters, selectedHandId, selectHand } = useHandFilterStore();
-  const hands = useLiveQuery(() => db.hands.toArray(), []);
+  const { selectedHandId, selectHand, replayQueue } = useHandFilterStore();
+  const { hands, all, filtered: searched } = useHandSearch(selectedHandId);
 
-  const all = useMemo(() => hands ?? [], [hands]);
-  const limits = useMemo(() => availableLimits(all, [], filters.game), [all, filters.game]);
-  const limit = limits.includes(filters.limit) ? filters.limit : 'all';
-  const filtered = useMemo(() => searchHands(all, { ...filters, limit }), [all, filters, limit]);
+  const filtered = useMemo(() => {
+    if (!replayQueue) return searched;
+    const byId = new Map(all.map((h) => [h.id, h]));
+    return replayQueue.map((id) => byId.get(id)).filter((h): h is HandRecord => !!h);
+  }, [all, searched, replayQueue]);
 
   const found = selectedHandId ? filtered.findIndex((h) => h.id === selectedHandId) : -1;
   const index = found >= 0 ? found : 0;

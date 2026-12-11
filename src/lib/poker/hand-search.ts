@@ -12,7 +12,8 @@ export type SortKey = 'date' | 'net' | 'netBB';
 export type SortDir = 'asc' | 'desc';
 
 export interface HandSearchFilters {
-  room: RoomFilter;
+  /** Global room selection (useRoomStore); undefined = all rooms. */
+  room?: RoomFilter;
   game: GameFilter;
   limit: string;
   result: ResultFilter;
@@ -21,6 +22,8 @@ export interface HandSearchFilters {
   ending: EndingFilter;
   pot: PotFilter;
   players: PlayersFilter;
+  /** `all`, `none` (hands without any tag) or the id of a hand tag. */
+  tag: string;
   /** Starting hand classes ("AA", "AKs", "T9o"); empty = every hand. */
   startingHands: string[];
   /** Only the N most recent matching hands (0 = all). */
@@ -34,7 +37,6 @@ export interface HandSearchFilters {
 }
 
 export const DEFAULT_HAND_SEARCH: HandSearchFilters = {
-  room: 'all',
   game: 'all',
   limit: 'all',
   result: 'all',
@@ -43,6 +45,7 @@ export const DEFAULT_HAND_SEARCH: HandSearchFilters = {
   ending: 'all',
   pot: 'all',
   players: 'all',
+  tag: 'all',
   startingHands: [],
   lastN: 0,
   date: 'all',
@@ -175,7 +178,25 @@ function matchesPlayers(h: HandRecord, filter: PlayersFilter): boolean {
   return true;
 }
 
-export function searchHands(hands: HandRecord[], f: HandSearchFilters, now = new Date()): HandRecord[] {
+function matchesTag(h: HandRecord, tag: string, tagsByHand: ReadonlyMap<string, readonly string[]> | undefined): boolean {
+  if (tag === 'all') return true;
+  const tags = tagsByHand?.get(h.id);
+  return tag === 'none' ? !tags?.length : !!tags?.includes(tag);
+}
+
+export interface SearchContext {
+  now?: Date;
+  /** Tag ids of each tagged hand (hands absent from the map carry no tag). */
+  tagsByHand?: ReadonlyMap<string, readonly string[]>;
+  /** Hand kept in the result whatever the filters say: the one being replayed while its tags change. */
+  keepId?: string | null;
+}
+
+export function searchHands(
+  hands: HandRecord[],
+  f: HandSearchFilters,
+  { now = new Date(), tagsByHand, keepId }: SearchContext = {},
+): HandRecord[] {
   const [start, end] = dateBounds(f, now);
   const range = f.startingHands.length ? new Set(f.startingHands) : null;
   const matching = hands.filter(
@@ -191,9 +212,12 @@ export function searchHands(hands: HandRecord[], f: HandSearchFilters, now = new
       matchesPreflop(h, f.preflop) &&
       matchesPot(h, f.pot) &&
       matchesPlayers(h, f.players) &&
+      matchesTag(h, f.tag, tagsByHand) &&
       (!range || range.has(handClass(h.heroCards) ?? '')),
   );
-  const result = lastHands(matching, f.lastN);
+  const found = lastHands(matching, f.lastN);
+  const kept = keepId && !found.some((h) => h.id === keepId) ? hands.find((h) => h.id === keepId) : undefined;
+  const result = kept ? [...found, kept] : found;
   const value = f.sortKey === 'date' ? (h: HandRecord) => h.timestamp : f.sortKey === 'net' ? (h: HandRecord) => h.net : netBB;
   const dir = f.sortDir === 'asc' ? 1 : -1;
   return result.sort((a, b) => dir * (value(a) - value(b) || a.timestamp - b.timestamp || a.id.localeCompare(b.id)));

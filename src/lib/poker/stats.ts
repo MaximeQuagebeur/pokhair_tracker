@@ -141,6 +141,8 @@ export interface CurvePoint {
   x: number;
   /** Epoch ms of the hand / tournament end reached at this point. */
   time: number;
+  /** Hand reached at this point (hand curves only; the origin has none). */
+  handId?: string;
   net: number;
   ev: number;
   showdown: number;
@@ -190,14 +192,22 @@ export function buildCurves(
       if (h.showdown) sd += h.net * factor;
       else nsd += h.net * factor;
     }
-    return { x: i + 1, time: h.timestamp, net, ev, showdown: sd, nonShowdown: nsd };
+    return { x: i + 1, time: h.timestamp, handId: h.id, net, ev, showdown: sd, nonShowdown: nsd };
   });
 
   const lastResult = results[results.length - 1];
   addResultsUntil(Infinity);
   const last = points[points.length - 1];
   if (last.net !== net) {
-    points.push({ x: hands.length, time: Math.max(last.time, lastResult?.endTime ?? 0), net, ev, showdown: sd, nonShowdown: nsd });
+    points.push({
+      x: hands.length,
+      time: Math.max(last.time, lastResult?.endTime ?? 0),
+      handId: hands[hands.length - 1]?.id,
+      net,
+      ev,
+      showdown: sd,
+      nonShowdown: nsd,
+    });
   }
   if (points.length > 1) points[0].time = Math.min(points[1].time, hands[0]?.timestamp ?? Infinity, results[0]?.endTime ?? Infinity);
   return points;

@@ -154,6 +154,7 @@ describe('parseBetclicFile', () => {
       room: 'betclic',
       gameType: 'cash',
       limit: 'NL5',
+      maxSeats: 6,
       smallBlind: 0.02,
       bigBlind: 0.05,
       hero: 'MaxDr644',
@@ -163,6 +164,14 @@ describe('parseBetclicFile', () => {
       rake: 0.01,
       pot: 0.43,
     });
+  });
+
+  it('leaves the table size out when the game name does not give it', () => {
+    const unnamed = parseBetclicFile(FILE.replaceAll('NLHE 0.02/0.05 6 Max', 'NLHE 0.02/0.05'), 'betclic.txt');
+    expect(unnamed.errors).toEqual([]);
+    expect(unnamed.hands).toHaveLength(3);
+    expect(unnamed.hands[0]).not.toHaveProperty('maxSeats');
+    expect(buildReplay(unnamed.texts[2].text)!.maxSeats).toBe(6);
   });
 
   it('computes results', () => {

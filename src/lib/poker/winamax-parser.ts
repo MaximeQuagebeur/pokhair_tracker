@@ -1,5 +1,6 @@
 import { cardToString, parseCards } from './cards';
 import { buildPots, expectedWinnings } from './equity';
+import { createOpponentTracker } from './opponents';
 import { assignPositions, STEAL_POSITIONS } from './positions';
 import type { EndStreet, GameType, HandRecord, HandText, Room, TournamentRecord } from './types';
 
@@ -8,6 +9,7 @@ type Street = 'blinds' | 'preflop' | 'flop' | 'turn' | 'river' | 'showdown' | 's
 const HEADER_RE =
   /^Winamax Poker - (.+?) - HandId: #([\w-]+) - (.+?) \(([^)]*)\) - (\d{4})\/(\d{2})\/(\d{2}) (\d{2}):(\d{2}):(\d{2})/;
 const TABLE_RE = /^Table: '(.+?)'/;
+const TABLE_SIZE_RE = /^Table: '.+?' (\d+)-max\b/;
 const BUTTON_RE = /Seat #(\d+) is the button/;
 const SEAT_RE = /^Seat (\d+): (.+) \([\d.,]+\s*€?[^)]*\)$/;
 const DEALT_RE = /^Dealt to (.+?) \[([^\]]+)\]/;
@@ -158,6 +160,7 @@ export function parseHand(block: string, sourceFile = '', room: Room = 'winamax'
   const timestamp = Date.UTC(+y, +mo - 1, +d, +h, +mi, +s);
 
   let table = '';
+  let maxSeats = 0;
   let buttonSeat = 0;
   const seated: string[] = [];
   const seatNumbers = new Map<string, number>();
@@ -193,6 +196,7 @@ export function parseHand(block: string, sourceFile = '', room: Room = 'winamax'
   let hadShowdown = false;
   let heroFoldedPreflop = false;
   let allInBoard: number[] | null = null;
+  const opponentTracker = createOpponentTracker();
 
   let preflopRaises = 0;
   let lastRaiser = '';
@@ -251,6 +255,7 @@ export function parseHand(block: string, sourceFile = '', room: Room = 'winamax'
       const t = TABLE_RE.exec(line);
       if (t) {
         table = t[1];
+        maxSeats = +(TABLE_SIZE_RE.exec(line)?.[1] ?? 0);
         buttonSeat = +(BUTTON_RE.exec(line)?.[1] ?? 0);
       }
       const seat = SEAT_RE.exec(line);
@@ -300,6 +305,7 @@ export function parseHand(block: string, sourceFile = '', room: Room = 'winamax'
 
     if (kind !== 'show' && kind !== 'collect') participants.add(player);
     if (/and is all-in/.test(rest)) allIn.add(player);
+    opponentTracker.action(player, kind, street);
 
     if (isHero && street === 'preflop' && ['fold', 'check', 'call', 'raise'].includes(kind)) {
       if (preflopRaises === 1 && lastRaiser !== hero && !stats.threeBetOpportunity) {
@@ -401,6 +407,18 @@ export function parseHand(block: string, sourceFile = '', room: Room = 'winamax'
     bigBlindPlayer,
   );
   const heroPosition = positions.get(hero) ?? null;
+  const opponents = opponentTracker.lines(
+    seated.filter((p) => p !== hero && participants.has(p)),
+    {
+      positions,
+      flopDealt: board.length >= 3,
+      showdown: hadShowdown,
+      folded,
+      shown,
+      won: (p) => winnings.get(p) ?? 0,
+      net: (p) => round(round(winnings.get(p) ?? 0) - round(invested(p))),
+    },
+  );
 
   let allInEv = net;
   let allInAdjusted = false;
@@ -428,6 +446,7 @@ export function parseHand(block: string, sourceFile = '', room: Room = 'winamax'
     room,
     timestamp,
     table,
+    ...(maxSeats > 0 ? { maxSeats } : {}),
     game,
     gameType,
     limit: detectLimit(gameType, kind, game, bigBlind),
@@ -458,6 +477,7 @@ export function parseHand(block: string, sourceFile = '', room: Room = 'winamax'
     playersInPot: playersInPot ?? [...participants].filter((p) => !folded.has(p)).length,
     heroRake: totalCollected > 0 ? round((rake * heroCollected) / totalCollected) : 0,
     heroAllIn: allIn.has(hero),
+    opponents,
     sourceFile,
   };
 }

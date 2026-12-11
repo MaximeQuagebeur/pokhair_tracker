@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Spade } from 'lucide-react';
+import { RoomSelect } from '@/components/layout/room-select';
 import { Badge } from '@/components/ui/badge';
 import { MODULES, SETTINGS_MODULE, type AppModule } from '@/lib/modules';
 import { cn } from '@/lib/utils';
@@ -48,6 +49,7 @@ export function Sidebar() {
         <span className="font-semibold tracking-tight">Pok'Hair Tracker</span>
       </div>
       <nav className="flex flex-1 flex-col gap-1 p-3">
+        <RoomSelect className="mb-1" />
         <p className="px-3 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Modules</p>
         {MODULES.map((m) => (
           <NavItem key={m.href} module={m} active={isActive(m.href)} />

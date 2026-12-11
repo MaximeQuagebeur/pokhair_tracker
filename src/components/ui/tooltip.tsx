@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Info } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -27,6 +28,58 @@ export function HoverTooltip({ content, children, align = 'center', className }:
       >
         {content}
       </span>
+    </span>
+  );
+}
+
+const FLOATING_MAX_WIDTH = 288;
+const FLOATING_GAP = 8;
+const VIEWPORT_MARGIN = 8;
+/** Under this distance from the top of the viewport the bubble opens below its trigger. */
+const FLOATING_MIN_ROOM_ABOVE = 160;
+
+/**
+ * Tooltip drawn in a portal with fixed positioning: unlike HoverTooltip it is never clipped by a scrolling
+ * container (tables). Shown on mouse hover only, closed as soon as the page scrolls or resizes.
+ */
+export function FloatingTip({ content, children, className }: { content: ReactNode; children: ReactNode; className?: string }) {
+  const [anchor, setAnchor] = useState<DOMRect | null>(null);
+
+  useEffect(() => {
+    if (!anchor) return;
+    const close = () => setAnchor(null);
+    window.addEventListener('scroll', close, { capture: true, passive: true });
+    window.addEventListener('resize', close);
+    return () => {
+      window.removeEventListener('scroll', close, { capture: true });
+      window.removeEventListener('resize', close);
+    };
+  }, [anchor]);
+
+  const edge = FLOATING_MAX_WIDTH / 2 + VIEWPORT_MARGIN;
+  return (
+    <span
+      className={cn('inline-flex', className)}
+      onPointerEnter={(e) => e.pointerType === 'mouse' && setAnchor(e.currentTarget.getBoundingClientRect())}
+      onPointerLeave={() => setAnchor(null)}
+    >
+      {children}
+      {anchor &&
+        createPortal(
+          <div
+            role="tooltip"
+            className="pointer-events-none fixed z-[70] w-max max-w-[18rem] -translate-x-1/2 rounded-md border bg-card px-3 py-2 text-left text-xs font-normal normal-case leading-relaxed tracking-normal text-card-foreground shadow-lg"
+            style={{
+              left: Math.min(Math.max(anchor.left + anchor.width / 2, edge), window.innerWidth - edge),
+              ...(anchor.top < FLOATING_MIN_ROOM_ABOVE
+                ? { top: anchor.bottom + FLOATING_GAP }
+                : { bottom: window.innerHeight - anchor.top + FLOATING_GAP }),
+            }}
+          >
+            {content}
+          </div>,
+          document.body,
+        )}
     </span>
   );
 }

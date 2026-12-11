@@ -17,6 +17,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import { HandTagsControl } from '@/components/hands/hand-tags';
 import { MiniCard, PlayingCard } from '@/components/hands/PlayingCard';
 import { Button } from '@/components/ui/button';
 import { Segmented } from '@/components/ui/segmented';
@@ -189,6 +190,7 @@ export function PokerTableReplayer({ hand, counter, onClose, onPrevHand, onNextH
             {net}
           </span>
           {counter && <span className="text-xs tabular-nums text-muted-foreground">{counter}</span>}
+          <HandTagsControl handId={hand.id} />
           <Button variant="outline" size="sm" onClick={copyHand} disabled={!replay} title="Copier le déroulé de la main">
             {copied ? <Check /> : <Copy />}
             {copied ? 'Copié' : 'Copier'}
@@ -279,6 +281,8 @@ function ReplayerView({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      // Dialogs opened over the replayer (tags) keep their own keyboard.
+      if (e.target instanceof Element && e.target.closest('[data-dialog]')) return;
       if (e.key === 'ArrowRight') setIndex((i) => Math.min(i + 1, last));
       else if (e.key === 'ArrowLeft') setIndex((i) => Math.max(i - 1, 0));
       else if (e.key === 'ArrowDown') onNextHand?.();

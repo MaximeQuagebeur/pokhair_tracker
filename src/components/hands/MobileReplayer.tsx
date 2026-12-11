@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type TouchEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ChevronLeft, ChevronRight, Info, Pause, Play, SkipBack, SkipForward, Volume2, VolumeX, X } from 'lucide-react';
+import { HandTagsControl } from '@/components/hands/hand-tags';
 import { MiniCard, PlayingCard } from '@/components/hands/PlayingCard';
 import { Chips, playStepSound, PotBox, Seat, stepStyle, STREETS } from '@/components/hands/PokerTableReplayer';
 import { fetchHandText, isCloudWeb } from '@/lib/cloud/client';
@@ -105,6 +106,7 @@ export function MobileReplayer({ hand, counter, onPrevHand, onNextHand }: Mobile
         >
           {unit === 'bb' ? 'BB' : isCash ? '€' : 'Jetons'}
         </button>
+        <HandTagsControl handId={hand.id} compact />
         <IconButton label="Main suivante" onClick={onNextHand} disabled={!onNextHand}>
           <SkipForward className="size-5" />
         </IconButton>

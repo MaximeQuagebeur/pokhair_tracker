@@ -1,5 +1,7 @@
-import { db } from '@/lib/db';
+import { ANNOTATION_KINDS, type AnnotationKind, type AnnotationPayload } from '@/lib/annotations';
+import { db, localAnnotations, markAnnotationsPushed, mergeAnnotations } from '@/lib/db';
 import type { HandRecord, HandText, TournamentRecord } from '@/lib/poker/types';
+import type { CloudCursor, CloudPage } from '@/types/pokhair';
 
 /** Browser side of the cloud sync: the desktop pushes through Electron, the PWA pulls through /api/cloud. */
 
@@ -7,6 +9,7 @@ const ACCESS_KEY = 'pokhair.cloudKey';
 const CURSOR_KEY = (kind: string) => `pokhair.cloudCursor.${kind}`;
 const DIRTY_KEY = 'pokhair.cloudDirty';
 const PUSH_CHUNK = 500;
+const ANNOTATION_POST_CHUNK = 200;
 
 export interface CloudPayload {
   hands: HandRecord[];
@@ -25,31 +28,30 @@ export function resetCloudCursors() {
   localStorage.removeItem(CURSOR_KEY('tournaments'));
 }
 
-async function api<T>(params: Record<string, string>): Promise<T> {
+async function api<T>(params: Record<string, string>, body?: unknown): Promise<T> {
   const key = getAccessKey();
   if (!key) throw new Error('Clé d’accès manquante : renseignez-la dans les réglages.');
+  const post = body !== undefined;
   const res = await fetch(`/api/cloud/?${new URLSearchParams(params)}`, {
-    headers: { Authorization: `Bearer ${key}` },
+    method: post ? 'POST' : 'GET',
+    headers: { Authorization: `Bearer ${key}`, ...(post ? { 'Content-Type': 'application/json' } : {}) },
+    body: post ? JSON.stringify(body) : undefined,
     cache: 'no-store',
   });
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.error ?? `Erreur ${res.status}`);
-  return body as T;
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(payload.error ?? `Erreur ${res.status}`);
+  return payload as T;
 }
 
-interface Page<T> {
-  rows: T[];
-  cursor: { stamp: number; id: string };
-  done: boolean;
-}
+const readCursor = (kind: string): CloudCursor => JSON.parse(localStorage.getItem(CURSOR_KEY(kind)) ?? '{"stamp":0,"id":""}');
 
 /** Downloads every record changed since the last pull into IndexedDB. Returns the number of hands received. */
 export async function pullFromCloud(onProgress?: (hands: number) => void): Promise<number> {
   let received = 0;
   for (const kind of ['tournaments', 'hands'] as const) {
-    let cursor = JSON.parse(localStorage.getItem(CURSOR_KEY(kind)) ?? '{"stamp":0,"id":""}');
+    let cursor = readCursor(kind);
     for (;;) {
-      const page = await api<Page<HandRecord | TournamentRecord>>({ kind, stamp: String(cursor.stamp), id: cursor.id });
+      const page = await api<CloudPage<HandRecord | TournamentRecord>>({ kind, stamp: String(cursor.stamp), id: cursor.id });
       if (kind === 'hands') {
         await db.hands.bulkPut(page.rows as HandRecord[]);
         received += page.rows.length;
@@ -104,7 +106,9 @@ export async function pushAllToCloud(onProgress?: (done: number, total: number) 
   const api = window.pokhair;
   if (!api) return;
   const total = await db.hands.count();
-  await api.pushToCloud({ hands: [], texts: [], tournaments: await db.tournaments.toArray() });
+  await api.pushToCloud({ hands: [], texts: [], tournaments: await db.tournaments.toArray(), ...(await localAnnotations(true)) });
+  // The cloud may be a new database: pull every note / tag again.
+  for (const kind of ANNOTATION_KINDS) localStorage.removeItem(CURSOR_KEY(kind));
   let lastId = '';
   let done = 0;
   for (;;) {
@@ -117,4 +121,69 @@ export async function pushAllToCloud(onProgress?: (done: number, total: number) 
     onProgress?.(done, total);
   }
   localStorage.removeItem(DIRTY_KEY);
+}
+
+async function pushAnnotations(pending: AnnotationPayload) {
+  const desktop = window.pokhair;
+  if (desktop) {
+    await desktop.pushToCloud({ hands: [], texts: [], tournaments: [], ...pending });
+    return;
+  }
+  for (const kind of ANNOTATION_KINDS) {
+    const rows = pending[kind];
+    for (let i = 0; i < rows.length; i += ANNOTATION_POST_CHUNK) {
+      await api({ kind }, { rows: rows.slice(i, i + ANNOTATION_POST_CHUNK) });
+    }
+  }
+}
+
+function fetchAnnotationChanges(kind: AnnotationKind, cursor: CloudCursor): Promise<CloudPage<unknown>> {
+  const desktop = window.pokhair;
+  return desktop
+    ? desktop.cloudChanges(kind, cursor)
+    : api<CloudPage<unknown>>({ kind, stamp: String(cursor.stamp), id: cursor.id });
+}
+
+async function runAnnotationSync() {
+  if (window.pokhair && !(await window.pokhair.cloudStatus()).configured) return;
+  const pending = await localAnnotations();
+  if (ANNOTATION_KINDS.some((kind) => pending[kind].length)) {
+    await pushAnnotations(pending);
+    await markAnnotationsPushed(pending);
+  }
+  for (const kind of ANNOTATION_KINDS) {
+    let cursor = readCursor(kind);
+    for (;;) {
+      const page = await fetchAnnotationChanges(kind, cursor);
+      await mergeAnnotations(kind, page.rows);
+      cursor = page.cursor;
+      localStorage.setItem(CURSOR_KEY(kind), JSON.stringify(cursor));
+      if (page.done) break;
+    }
+  }
+}
+
+let annotationSync: Promise<void> | null = null;
+let annotationSyncAgain = false;
+
+/**
+ * Pushes the local note / tag edits, then pulls the other devices' ones (the most recent edit wins).
+ * Calls made while a sync runs are coalesced into one more run.
+ */
+export function syncAnnotations(): Promise<void> {
+  if (annotationSync) {
+    annotationSyncAgain = true;
+    return annotationSync;
+  }
+  annotationSync = (async () => {
+    try {
+      do {
+        annotationSyncAgain = false;
+        await runAnnotationSync();
+      } while (annotationSyncAgain);
+    } finally {
+      annotationSync = null;
+    }
+  })();
+  return annotationSync;
 }

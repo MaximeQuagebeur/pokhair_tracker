@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { db, ingestFile } from '@/lib/db';
+import { ANNOTATIONS_EVENT, db, ingestFile } from '@/lib/db';
 import {
   cloudNeedsFullPush,
   getAccessKey,
@@ -9,6 +9,7 @@ import {
   pullFromCloud,
   pushAllToCloud,
   pushChanges,
+  syncAnnotations,
 } from '@/lib/cloud/client';
 import type { Room } from '@/lib/poker/types';
 import type { CloudStatus } from '@/types/pokhair';
@@ -49,6 +50,8 @@ export function useSync() {
 
 const yieldToUi = () => new Promise((resolve) => setTimeout(resolve, 0));
 const RECENT_MS = 24 * 60 * 60 * 1000;
+/** Notes / tags edits are pushed once typing pauses. */
+const ANNOTATION_PUSH_DELAY_MS = 1000;
 const savedFolders = () =>
   Object.fromEntries(ROOMS.map((room) => [room, localStorage.getItem(FOLDER_KEYS[room])])) as Record<Room, string | null>;
 
@@ -78,6 +81,9 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       setCloudError((err as Error).message);
     }
   }, []);
+
+  /** Desktop: exchanges notes / tags with the other devices. */
+  const syncNotes = useCallback(() => pushSafely(() => syncAnnotations()), [pushSafely]);
 
   /** Incremental import of every configured room folder. */
   const syncFolders = useCallback(async (full = false, rereadRecent = false) => {
@@ -113,6 +119,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         }
         full = false;
         rereadRecent = false;
+        // Inside the loop: a folder change notified meanwhile triggers another pass.
+        await syncNotes();
       } while (pending.current);
       setLastSync(new Date());
       setStatus('idle');
@@ -122,7 +130,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     } finally {
       running.current = false;
     }
-  }, [pushSafely]);
+  }, [pushSafely, syncNotes]);
 
   /** PWA: incremental download from Turso through /api/cloud. */
   const pullCloud = useCallback(async () => {
@@ -133,6 +141,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     setProgress({ done: 0, total: 0 });
     try {
       await pullFromCloud((hands) => setProgress({ done: hands, total: 0 }));
+      await syncAnnotations();
       setLastSync(new Date());
       setStatus('idle');
     } catch (err) {
@@ -202,10 +211,29 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     const hasFolder = ROOMS.some((room) => saved[room]);
     void refreshCloud().finally(() => {
       if (hasFolder) void syncFolders();
+      else void syncNotes();
     });
     setFolders(saved);
     return api.onFolderChanged(() => void syncFolders());
-  }, [syncFolders, pullCloud, refreshCloud]);
+  }, [syncFolders, syncNotes, pullCloud, refreshCloud]);
+
+  // Note / tag edits reach the other devices without waiting for the next sync.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onEdit = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (window.pokhair) void syncNotes();
+        // Offline: the edits stay flagged and are pushed by the next pull.
+        else if (isCloudWeb() && getAccessKey()) syncAnnotations().catch(() => undefined);
+      }, ANNOTATION_PUSH_DELAY_MS);
+    };
+    window.addEventListener(ANNOTATIONS_EVENT, onEdit);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener(ANNOTATIONS_EVENT, onEdit);
+    };
+  }, [syncNotes]);
 
   const chooseFolder = useCallback(
     async (room: Room = 'winamax') => {

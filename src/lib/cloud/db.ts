@@ -1,4 +1,5 @@
-import { createClient, type Client } from '@libsql/client/web';
+import { createClient, type Client, type InStatement } from '@libsql/client/web';
+import type { AnnotationKind, AnnotationRecord, AnnotationRecords } from '@/lib/annotations';
 import type { HandRecord, TournamentRecord } from '@/lib/poker/types';
 
 /**
@@ -14,6 +15,14 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS hand_texts (id TEXT PRIMARY KEY, text TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS tournaments (id TEXT PRIMARY KEY, updated_at INTEGER NOT NULL, data TEXT NOT NULL)',
   'CREATE INDEX IF NOT EXISTS tournaments_updated_at ON tournaments (updated_at)',
+  'CREATE TABLE IF NOT EXISTS player_notes (id TEXT PRIMARY KEY, updated_at INTEGER NOT NULL, modified_at INTEGER NOT NULL, data TEXT NOT NULL)',
+  'CREATE INDEX IF NOT EXISTS player_notes_updated_at ON player_notes (updated_at)',
+  'CREATE TABLE IF NOT EXISTS player_tags (id TEXT PRIMARY KEY, updated_at INTEGER NOT NULL, modified_at INTEGER NOT NULL, data TEXT NOT NULL)',
+  'CREATE INDEX IF NOT EXISTS player_tags_updated_at ON player_tags (updated_at)',
+  'CREATE TABLE IF NOT EXISTS hand_tags (id TEXT PRIMARY KEY, updated_at INTEGER NOT NULL, modified_at INTEGER NOT NULL, data TEXT NOT NULL)',
+  'CREATE INDEX IF NOT EXISTS hand_tags_updated_at ON hand_tags (updated_at)',
+  'CREATE TABLE IF NOT EXISTS hand_tag_links (id TEXT PRIMARY KEY, updated_at INTEGER NOT NULL, modified_at INTEGER NOT NULL, data TEXT NOT NULL)',
+  'CREATE INDEX IF NOT EXISTS hand_tag_links_updated_at ON hand_tag_links (updated_at)',
 ];
 
 let client: Client | null = null;
@@ -38,11 +47,16 @@ async function ready(): Promise<Client> {
   return db;
 }
 
-export type CloudKind = 'hands' | 'tournaments';
-interface CloudRecords {
-  hands: HandRecord;
-  tournaments: TournamentRecord;
-}
+const TABLES = {
+  hands: 'hands',
+  tournaments: 'tournaments',
+  notes: 'player_notes',
+  tags: 'player_tags',
+  handTags: 'hand_tags',
+  handTagLinks: 'hand_tag_links',
+} as const satisfies Record<'hands' | 'tournaments' | AnnotationKind, string>;
+export type CloudKind = keyof typeof TABLES;
+type CloudRecords = { hands: HandRecord; tournaments: TournamentRecord } & AnnotationRecords;
 
 /** Position in the change feed: rows are ordered by (updated_at, id). */
 export interface CloudCursor {
@@ -64,7 +78,7 @@ export async function readChanges<K extends CloudKind>(
   limit: number,
 ): Promise<CloudPage<CloudRecords[K]>> {
   const db = await ready();
-  const table = kind === 'hands' ? 'hands' : 'tournaments';
+  const table = TABLES[kind];
   const { rows } = await db.execute({
     sql: `SELECT id, updated_at, data FROM ${table}
           WHERE updated_at > ? OR (updated_at = ? AND id > ?)
@@ -93,4 +107,31 @@ export async function readHandTexts(ids: string[]): Promise<{ id: string; text: 
     args: ids,
   });
   return rows.map((r) => ({ id: String(r.id), text: String(r.text) }));
+}
+
+/**
+ * Annotations (notes, tags) are edited on several devices: the most recent edit (`modified_at`) wins.
+ * `updated_at` feeds the change feed: max(previous + 1, write time) keeps it strictly increasing
+ * whatever the writers' clocks, and a new or restored database starts above the devices' cursors.
+ * Same statement as electron/cloud.ts.
+ */
+function upsertAnnotation(kind: AnnotationKind, row: AnnotationRecord): InStatement {
+  const table = TABLES[kind];
+  return {
+    sql: `INSERT INTO ${table} (id, updated_at, modified_at, data)
+          VALUES (?, (SELECT MAX(COALESCE(MAX(updated_at), 0) + 1, ?) FROM ${table}), ?, ?)
+          ON CONFLICT (id) DO UPDATE SET updated_at = excluded.updated_at, modified_at = excluded.modified_at, data = excluded.data
+          WHERE excluded.modified_at > ${table}.modified_at`,
+    args: [row.id, Date.now(), row.updatedAt, JSON.stringify(row)],
+  };
+}
+
+/** Edits made on the PWA (validated by the caller). */
+export async function writeAnnotations(kind: AnnotationKind, rows: AnnotationRecord[]) {
+  if (!rows.length) return;
+  const db = await ready();
+  await db.batch(
+    rows.map((row) => upsertAnnotation(kind, row)),
+    'write',
+  );
 }

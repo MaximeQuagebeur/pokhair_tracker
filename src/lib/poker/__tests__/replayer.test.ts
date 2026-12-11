@@ -140,6 +140,35 @@ describe('hand record replayer fields', () => {
     expect(search({ lastN: 1, sortDir: 'asc' })).toEqual([foldTo3Bet]);
   });
 
+  it('filters by tag', () => {
+    const all = [simple, foldTo3Bet, allIn];
+    const tagsByHand = new Map([
+      [simple.id, ['review']],
+      [allIn.id, ['review', 'bluff']],
+    ]);
+    const ids = (tag: string, lastN = 0) =>
+      searchHands(all, { ...DEFAULT_HAND_SEARCH, tag, lastN }, { tagsByHand }).map((h) => h.id);
+    expect(ids('review')).toEqual([simple.id, allIn.id]);
+    expect(ids('bluff')).toEqual([allIn.id]);
+    expect(ids('none')).toEqual([foldTo3Bet.id]);
+    expect(ids('missing')).toEqual([]);
+    expect(ids('all')).toHaveLength(3);
+    // "Last N" applies to the tagged hands only.
+    expect(ids('review', 1)).toEqual([simple.id]);
+    expect(searchHands(all, { ...DEFAULT_HAND_SEARCH, tag: 'none' })).toHaveLength(3);
+  });
+
+  it('keeps the hand being replayed when its tags stop matching', () => {
+    const all = [simple, foldTo3Bet, allIn];
+    const filters = { ...DEFAULT_HAND_SEARCH, tag: 'review' };
+    // The tag was just taken off `simple`: it leaves the filter but not the replayer's list.
+    const tagsByHand = new Map([[allIn.id, ['review']]]);
+    expect(searchHands(all, filters, { tagsByHand }).map((h) => h.id)).toEqual([allIn.id]);
+    expect(searchHands(all, filters, { tagsByHand, keepId: simple.id }).map((h) => h.id)).toEqual([simple.id, allIn.id]);
+    expect(searchHands(all, filters, { tagsByHand, keepId: allIn.id }).map((h) => h.id)).toEqual([allIn.id]);
+    expect(searchHands(all, filters, { tagsByHand, keepId: 'unknown' }).map((h) => h.id)).toEqual([allIn.id]);
+  });
+
   it('classifies starting hands', () => {
     expect(handClass(['Qc', 'Qs'])).toBe('QQ');
     expect(handClass(['4h', 'Ah'])).toBe('A4s');

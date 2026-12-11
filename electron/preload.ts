@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('pokhair', {
   configureCloud: (url: string, token: string) => ipcRenderer.invoke('cloud:configure', url, token),
   disconnectCloud: () => ipcRenderer.invoke('cloud:disconnect'),
   pushToCloud: (payload: unknown): Promise<number> => ipcRenderer.invoke('cloud:push', payload),
+  cloudChanges: (kind: string, cursor: unknown) => ipcRenderer.invoke('cloud:changes', kind, cursor),
   onFolderChanged: (callback: () => void) => {
     const listener = (_e: IpcRendererEvent) => callback();
     ipcRenderer.on('folder:changed', listener);

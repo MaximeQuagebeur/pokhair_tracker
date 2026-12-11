@@ -3,13 +3,14 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, List, PlayCircle, Settings, type LucideIcon } from 'lucide-react';
+import { BookUser, LayoutDashboard, List, PlayCircle, Settings, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const ITEMS: { href: string; label: string; icon: LucideIcon }[] = [
   { href: '/dashboard/', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/hands/', label: 'Mains', icon: List },
   { href: '/replayer/', label: 'Replayer', icon: PlayCircle },
+  { href: '/players/', label: 'Répertoire', icon: BookUser },
   { href: '/settings/', label: 'Réglages', icon: Settings },
 ];
 
@@ -52,7 +53,7 @@ export function BottomNav() {
       <ul
         className={cn(
           'pointer-events-auto flex items-stretch rounded-full border border-white/10 bg-background/60 p-1 shadow-[0_8px_32px_rgba(0,0,0,0.35)] ring-1 ring-black/5 backdrop-blur-2xl backdrop-saturate-150 transition-all duration-300 ease-out',
-          compact ? 'h-12 w-[15rem]' : 'h-16 w-full max-w-[24rem]',
+          compact ? 'h-12 w-[18rem]' : 'h-16 w-full max-w-[26rem]',
         )}
       >
         {ITEMS.map(({ href, label, icon: Icon }) => {

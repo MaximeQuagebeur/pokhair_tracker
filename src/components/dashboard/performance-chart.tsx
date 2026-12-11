@@ -53,14 +53,28 @@ interface PerformanceChartProps {
   /** Label the X axis with the date of each hand / tournament instead of its number. */
   showDates?: boolean;
   series?: readonly SeriesKey[];
+  /** Makes the chart clickable (hand curves only): called with the point under the cursor. */
+  onHandClick?: (point: CurvePoint) => void;
+  /** Hand number marked by a vertical line (the point picked on a phone). */
+  selectedX?: number;
 }
 
-export function PerformanceChart({ data, extremes, unit, xAxis, showDates: byDate = false, series }: PerformanceChartProps) {
+export function PerformanceChart({
+  data,
+  extremes,
+  unit,
+  xAxis,
+  showDates: byDate = false,
+  series,
+  onHandClick,
+  selectedX,
+}: PerformanceChartProps) {
   const [hidden, setHidden] = useState<Set<SeriesKey>>(new Set());
   const mobile = useIsMobile();
   const last = data[data.length - 1];
   const visibleSeries = SERIES.filter((s) => !series || series.includes(s.key));
   const xLabel = xAxis === 'hand' ? 'Main' : 'Tournoi';
+  const clickable = !!onHandClick && xAxis === 'hand';
   const shortRange = byDate && data.length > 0 && data[data.length - 1].time - data[0].time < 2 * DAY_MS;
   // Date of the last point at or before x (points are sorted by x).
   const timeAt = (x: number) => {
@@ -94,6 +108,12 @@ export function PerformanceChart({ data, extremes, unit, xAxis, showDates: byDat
           </CardTitle>
           <CardDescription>
             Gains cumulés par {xAxis === 'hand' ? 'nombre de mains jouées' : 'tournoi joué'}
+            {clickable && (
+              <>
+                <span className="max-md:hidden"> · cliquez sur le graphique pour rejouer la main</span>
+                <span className="md:hidden"> · touchez un point pour rejouer la main</span>
+              </>
+            )}
           </CardDescription>
         </div>
         <div className="flex flex-wrap justify-end gap-2 max-md:grid max-md:w-full max-md:grid-cols-2">
@@ -133,7 +153,19 @@ export function PerformanceChart({ data, extremes, unit, xAxis, showDates: byDat
       </CardHeader>
       <CardContent className="h-[520px] max-md:h-[300px] max-md:px-1 max-md:pb-3">
         <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={data} margin={mobile ? { top: 4, right: 0, bottom: 0, left: 4 } : { top: 8, right: 8, bottom: 8, left: 16 }}>
+          <LineChart
+            data={data}
+            margin={mobile ? { top: 4, right: 0, bottom: 0, left: 4 } : { top: 8, right: 8, bottom: 8, left: 16 }}
+            style={clickable ? { cursor: 'pointer' } : undefined}
+            onClick={
+              clickable
+                ? (state) => {
+                    const point = data[Number(state.activeIndex)];
+                    if (point?.handId) onHandClick(point);
+                  }
+                : undefined
+            }
+          >
             <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
             <XAxis
               dataKey="x"
@@ -150,6 +182,9 @@ export function PerformanceChart({ data, extremes, unit, xAxis, showDates: byDat
               tickFormatter={(v: number) => formatAmount(v, unit)}
             />
             <ReferenceLine y={0} stroke="hsl(var(--muted-foreground))" strokeOpacity={0.5} />
+            {selectedX !== undefined && (
+              <ReferenceLine x={selectedX} stroke="hsl(var(--primary))" strokeWidth={2} strokeDasharray="4 3" />
+            )}
             <Tooltip
               contentStyle={{
                 background: 'hsl(var(--card))',

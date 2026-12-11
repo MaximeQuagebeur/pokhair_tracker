@@ -117,6 +117,7 @@ describe('parseWinamaxFile', () => {
     expect(hands).toHaveLength(3);
     expect(simple.id).toBe('22989145-288-1790794436');
     expect(simple.bigBlind).toBe(0.02);
+    expect(simple.maxSeats).toBe(5);
     expect(simple.hero).toBe('MaxDr644');
     expect(simple.heroCards).toEqual(['Qc', 'Qs']);
   });
@@ -383,5 +384,11 @@ describe('net won by game type', () => {
     expect(view('all').net).toBeCloseTo(0.07, 4);
     const curve = buildCurves(hands, tournaments, 'eur');
     expect(curve[curve.length - 1].net).toBeCloseTo(0.07, 4);
+  });
+
+  it('links each point of the curve to its hand, for the replayer', () => {
+    const curve = buildCurves(hands, tournaments, 'eur');
+    expect(curve[0].handId).toBeUndefined();
+    expect(curve.slice(1).every((p) => p.handId === hands[p.x - 1].id)).toBe(true);
   });
 });
