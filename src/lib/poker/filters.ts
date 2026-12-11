@@ -1,11 +1,22 @@
 import type { GameType, HandRecord, Room, TournamentRecord } from './types';
 
-export type DateRange = 'today' | 'yesterday' | 'month' | 'year' | 'all';
+export type DateRange = 'all' | 'today' | 'yesterday' | '7d' | 'month' | 'year' | 'custom';
 export type GameFilter = 'all' | GameType;
 export type RoomFilter = 'all' | Room;
 
+/** Choice of a filter control. */
+export interface FilterOption<T extends string> {
+  value: T;
+  label: string;
+  /** Text of the active filter chip when `label` needs more context. */
+  short?: string;
+}
+
 export interface HandFilters {
   date: DateRange;
+  /** `YYYY-MM-DD` (local), used when `date === 'custom'`. */
+  from?: string;
+  to?: string;
   game: GameFilter;
   /** `'all'` or a value of `HandRecord.limit`. */
   limit: string;
@@ -15,7 +26,19 @@ export interface HandFilters {
   room?: RoomFilter;
 }
 
-export const ROOM_OPTIONS: { value: RoomFilter; label: string }[] = [
+/** Filters shared by the dashboard and the hand history (the room is global too, see useRoomStore). */
+export interface ScopeFilters {
+  date: DateRange;
+  from: string;
+  to: string;
+  game: GameFilter;
+  limit: string;
+  lastN: number;
+}
+
+export const DEFAULT_SCOPE: ScopeFilters = { date: 'all', from: '', to: '', game: 'all', limit: 'all', lastN: 0 };
+
+export const ROOM_OPTIONS: FilterOption<RoomFilter>[] = [
   { value: 'winamax', label: 'Winamax' },
   { value: 'betclic', label: 'Betclic' },
   { value: 'all', label: 'Toutes' },
@@ -24,35 +47,48 @@ export const ROOM_OPTIONS: { value: RoomFilter; label: string }[] = [
 export const roomOf = (item: { room?: Room }): Room => item.room ?? 'winamax';
 export const matchesRoom = (item: { room?: Room }, room: RoomFilter = 'all') => room === 'all' || roomOf(item) === room;
 
-export const DATE_OPTIONS: { value: DateRange; label: string }[] = [
+export const DATE_OPTIONS: FilterOption<DateRange>[] = [
+  { value: 'all', label: 'Toutes les dates' },
   { value: 'today', label: "Aujourd'hui" },
   { value: 'yesterday', label: 'Hier' },
-  { value: 'month', label: 'Ce mois' },
+  { value: '7d', label: '7 derniers jours' },
+  { value: 'month', label: 'Ce mois-ci' },
   { value: 'year', label: 'Cette année' },
-  { value: 'all', label: 'Tout' },
+  { value: 'custom', label: 'Personnalisée' },
 ];
 
-export const GAME_OPTIONS: { value: GameFilter; label: string }[] = [
+export const GAME_OPTIONS: FilterOption<GameFilter>[] = [
+  { value: 'all', label: 'Tous les jeux' },
   { value: 'cash', label: 'Cash Game' },
-  { value: 'tournament', label: 'Tournoi' },
+  { value: 'tournament', label: 'Tournoi', short: 'Tournois' },
   { value: 'expresso', label: 'Expresso' },
-  { value: 'all', label: 'Tout' },
 ];
 
-/** [start, end) in epoch ms, using the local timezone. */
-function dateBounds(range: DateRange, now: Date): [number, number] {
+/** [start, end) in epoch ms, using the local timezone. `from` / `to` (`YYYY-MM-DD`) bound the custom range. */
+export function dateBounds(range: DateRange, now: Date, from = '', to = ''): [number, number] {
   const y = now.getFullYear();
   const m = now.getMonth();
   const d = now.getDate();
+  const parseDay = (s: string, offset = 0) => {
+    const [yy, mm, dd] = s.split('-').map(Number);
+    return yy ? new Date(yy, mm - 1, dd + offset).getTime() : NaN;
+  };
   switch (range) {
     case 'today':
       return [new Date(y, m, d).getTime(), Infinity];
     case 'yesterday':
       return [new Date(y, m, d - 1).getTime(), new Date(y, m, d).getTime()];
+    case '7d':
+      return [new Date(y, m, d - 6).getTime(), Infinity];
     case 'month':
       return [new Date(y, m, 1).getTime(), Infinity];
     case 'year':
       return [new Date(y, 0, 1).getTime(), Infinity];
+    case 'custom': {
+      const start = parseDay(from);
+      const end = parseDay(to, 1);
+      return [Number.isNaN(start) ? -Infinity : start, Number.isNaN(end) ? Infinity : end];
+    }
     default:
       return [-Infinity, Infinity];
   }
@@ -68,7 +104,7 @@ export function lastHands<T extends HandRecord>(hands: T[], n = 0): T[] {
 }
 
 export function filterHands(hands: HandRecord[], filters: HandFilters, now = new Date()): HandRecord[] {
-  const [start, end] = dateBounds(filters.date, now);
+  const [start, end] = dateBounds(filters.date, now, filters.from, filters.to);
   const matching = hands.filter(
     (h) =>
       h.timestamp >= start &&
@@ -87,7 +123,7 @@ export function filterTournaments(
   now = new Date(),
   since = -Infinity,
 ): TournamentRecord[] {
-  const [start, end] = dateBounds(filters.date, now);
+  const [start, end] = dateBounds(filters.date, now, filters.from, filters.to);
   return tournaments.filter(
     (t) =>
       t.startTime >= start &&

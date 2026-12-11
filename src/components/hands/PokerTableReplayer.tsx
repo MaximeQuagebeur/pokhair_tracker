@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  LoaderCircle,
   Pause,
   Play,
   RotateCcw,
@@ -20,7 +21,10 @@ import {
 import { HandTagsControl } from '@/components/hands/hand-tags';
 import { MiniCard, PlayingCard } from '@/components/hands/PlayingCard';
 import { Button } from '@/components/ui/button';
+import { PopUpButton } from '@/components/ui/popover';
 import { Segmented } from '@/components/ui/segmented';
+import { toast } from '@/components/ui/toast';
+import { useEscapeLayer } from '@/hooks/use-escape-layer';
 import { db } from '@/lib/db';
 import {
   buildReplay,
@@ -48,14 +52,14 @@ import {
   playWin,
   preloadSounds,
 } from '@/lib/sounds';
-import { cn } from '@/lib/utils';
+import { cn, toneClass } from '@/lib/utils';
 import { useHandFilterStore } from '@/stores/useHandFilterStore';
 
 const SPEEDS = [
-  { value: '0.5', label: '0.5x' },
-  { value: '1', label: '1x' },
-  { value: '2', label: '2x' },
-  { value: '4', label: '4x' },
+  { value: '0.5', label: 'Vitesse 0,5×', short: '0,5×' },
+  { value: '1', label: 'Vitesse normale', short: '1×' },
+  { value: '2', label: 'Vitesse 2×', short: '2×' },
+  { value: '4', label: 'Vitesse 4×', short: '4×' },
 ] as const;
 type Speed = (typeof SPEEDS)[number]['value'];
 
@@ -128,17 +132,7 @@ export function PokerTableReplayer({ hand, counter, onClose, onPrevHand, onNextH
   const [copied, setCopied] = useState(false);
 
   useEffect(() => setCopied(false), [hand.id]);
-  useEffect(() => {
-    void useHandFilterStore.persist.rehydrate();
-  }, []);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  useEscapeLayer(onClose);
 
   const isCash = hand.gameType === 'cash';
   const net = `${hand.net > 0 ? '+' : ''}${formatReplayAmount(hand.net, { isCash, bigBlind: hand.bigBlind }, unit)}`;
@@ -150,54 +144,73 @@ export function PokerTableReplayer({ hand, counter, onClose, onPrevHand, onNextH
       `Table : ${hand.table} · ${dateFormat.format(hand.timestamp)}`,
       `Héros : ${hand.hero}${hand.heroPosition ? ` (${hand.heroPosition})` : ''} · Résultat : ${net}`,
     ];
-    await navigator.clipboard.writeText(describeHand(replay, unit, header));
-    setCopied(true);
+    try {
+      await navigator.clipboard.writeText(describeHand(replay, unit, header));
+      setCopied(true);
+      toast('Déroulé de la main copié');
+    } catch {
+      toast('Échec de la copie', 'error');
+    }
   };
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex animate-fade-in items-center justify-center bg-black/50 p-6"
       onClick={onClose}
       role="dialog"
       aria-modal
+      aria-label={`Replayer : ${hand.table}`}
     >
       <div
-        className="flex max-h-full w-full max-w-6xl flex-col overflow-auto rounded-xl border bg-card shadow-2xl"
+        className="flex max-h-full w-full max-w-6xl animate-zoom-in flex-col overflow-auto rounded-[22px] bg-elevated text-foreground shadow-2xl ring-1 ring-black/5 dark:ring-white/10"
         onClick={(e) => e.stopPropagation()}
       >
-        <header className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b px-5 py-3">
+        <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-5 py-3">
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 font-semibold">
-              <span className="truncate">{hand.table}</span>
-              <span className="text-sm font-normal text-muted-foreground">{hand.limit}</span>
+            <div className="flex items-baseline gap-2">
+              <span className="truncate text-headline">{hand.table}</span>
+              <span className="text-subheadline text-muted-foreground">{hand.limit}</span>
             </div>
-            <div className="text-xs text-muted-foreground">
+            <div className="text-caption text-muted-foreground">
               {dateFormat.format(hand.timestamp)} · #{hand.id}
             </div>
           </div>
-          <div className="flex items-center gap-1">
-            {hand.heroCards.map((c) => (
-              <MiniCard key={c} card={c} />
-            ))}
+          <div className="flex items-center gap-2">
+            <span className="flex gap-[3px]">
+              {hand.heroCards.map((c) => (
+                <MiniCard key={c} card={c} />
+              ))}
+            </span>
+            {hand.heroPosition && <span className="text-footnote font-semibold text-muted-foreground">{hand.heroPosition}</span>}
+            <span className={cn('text-subheadline font-semibold tabular-nums', toneClass(hand.net))}>{net}</span>
           </div>
-          <span className="text-sm font-medium">{hand.heroPosition ?? ''}</span>
-          <span
-            className={cn(
-              'text-sm font-semibold tabular-nums',
-              hand.net > 0 ? 'text-emerald-500' : hand.net < 0 ? 'text-red-500' : 'text-muted-foreground',
-            )}
-          >
-            {net}
-          </span>
-          {counter && <span className="text-xs tabular-nums text-muted-foreground">{counter}</span>}
-          <HandTagsControl handId={hand.id} />
-          <Button variant="outline" size="sm" onClick={copyHand} disabled={!replay} title="Copier le déroulé de la main">
-            {copied ? <Check /> : <Copy />}
-            {copied ? 'Copié' : 'Copier'}
-          </Button>
-          <Button variant="ghost" size="icon" onClick={onClose} aria-label="Fermer">
-            <X />
-          </Button>
+          {counter && (
+            <span className="rounded-full bg-fill-tertiary px-2.5 py-0.5 text-caption font-medium tabular-nums text-muted-foreground">
+              {counter}
+            </span>
+          )}
+          <div className="flex items-center gap-2">
+            <HandTagsControl handId={hand.id} />
+            <Button
+              variant="gray"
+              size="icon"
+              onClick={copyHand}
+              disabled={!replay}
+              aria-label="Copier le déroulé de la main"
+              title="Copier le déroulé de la main (pour l'analyser ailleurs)"
+            >
+              {copied ? <Check /> : <Copy />}
+            </Button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Fermer"
+              title="Fermer (Échap)"
+              className="flex size-7 items-center justify-center rounded-full bg-fill-tertiary text-muted-foreground transition-colors hover:bg-fill-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/40"
+            >
+              <X className="size-4" strokeWidth={2.5} />
+            </button>
+          </div>
         </header>
 
         {replay ? (
@@ -208,16 +221,23 @@ export function PokerTableReplayer({ hand, counter, onClose, onPrevHand, onNextH
             playing={playing}
             speed={Number(speed)}
             onPlayingChange={setPlaying}
-            speedControl={<Segmented value={speed} options={SPEEDS} onChange={setSpeed} />}
+            speedControl={
+              <PopUpButton label="Vitesse de lecture" variant="ghost" size="sm" align="end" value={speed} options={SPEEDS} onChange={setSpeed} />
+            }
             onPrevHand={onPrevHand}
             onNextHand={onNextHand}
             onRandomHand={onRandomHand}
           />
         ) : (
-          <p className="p-16 text-center text-sm text-muted-foreground">
-            {text === undefined
-              ? 'Chargement…'
-              : 'Historique brut indisponible pour cette main : relancez une synchronisation complète depuis les réglages.'}
+          <p className="flex items-center justify-center gap-2 p-16 text-center text-subheadline text-muted-foreground">
+            {text === undefined ? (
+              <>
+                <LoaderCircle className="size-4 animate-spin" />
+                Chargement…
+              </>
+            ) : (
+              'Historique brut indisponible pour cette main : relancez une synchronisation complète depuis les réglages.'
+            )}
           </p>
         )}
       </div>
@@ -280,6 +300,8 @@ function ReplayerView({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Already handled by a focused control (arrow keys of a segmented control, menus).
+      if (e.defaultPrevented) return;
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
       // Dialogs opened over the replayer (tags) keep their own keyboard.
       if (e.target instanceof Element && e.target.closest('[data-dialog]')) return;
@@ -311,7 +333,8 @@ function ReplayerView({
 
   return (
     <div className="flex flex-col">
-      <div className="relative mx-auto aspect-[16/9] w-full max-w-5xl select-none">
+      {/* 16:9 table, narrowed when the window is too short to show it with the controls. */}
+      <div className="relative mx-auto aspect-[16/9] w-[min(100%,calc((100dvh_-_16rem)*16/9))] max-w-5xl select-none">
         {/* Rail + felt */}
         <div
           className="absolute inset-x-[7%] inset-y-[13%] rounded-full p-[1.2%] shadow-2xl"
@@ -420,11 +443,11 @@ function ReplayerView({
       </div>
 
       {/* Controls */}
-      <div className="flex flex-col gap-3 border-t px-5 py-4">
-        <div className="flex min-h-[24px] items-center justify-between gap-3 text-sm">
-          <span className="font-medium">{step.message}</span>
-          <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-            {index} / {last}
+      <div className="flex flex-col gap-3 border-t px-5 pb-4 pt-3">
+        <div className="flex min-h-[22px] items-center justify-between gap-3">
+          <span className="text-subheadline font-medium">{step.message}</span>
+          <span className="shrink-0 text-caption tabular-nums text-muted-foreground">
+            Action {index} / {last}
           </span>
         </div>
 
@@ -433,7 +456,7 @@ function ReplayerView({
             const style = stepStyle(s);
             return (
               <Fragment key={i}>
-                {i > 0 && s.kind !== 'action' && <span className="mx-1 h-6 w-0.5 shrink-0 rounded bg-foreground/40" />}
+                {i > 0 && s.kind !== 'action' && <span className="mx-1 h-6 w-0.5 shrink-0 rounded bg-foreground/25" />}
                 <div className="group relative flex h-6 min-w-[4px] flex-1 items-center">
                   <button
                     type="button"
@@ -441,14 +464,14 @@ function ReplayerView({
                     onClick={() => setIndex(i)}
                     className={cn(
                       'h-2.5 w-full rounded-sm transition-all group-hover:h-4',
-                      i <= index ? style.color : 'bg-muted',
-                      i === index && 'h-4 ring-2 ring-ring ring-offset-1 ring-offset-card',
+                      i <= index ? style.color : 'bg-fill-secondary',
+                      i === index && 'h-4 ring-2 ring-primary ring-offset-1 ring-offset-elevated',
                     )}
                   />
                   <div
                     role="tooltip"
                     className={cn(
-                      'pointer-events-none absolute bottom-full z-20 mb-2 whitespace-nowrap rounded-md border border-white/10 bg-zinc-900 px-2.5 py-1.5 text-xs text-white opacity-0 shadow-lg transition-opacity group-hover:opacity-100',
+                      'glass-panel pointer-events-none absolute bottom-full z-20 mb-2 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-footnote opacity-0 transition-opacity group-hover:opacity-100',
                       i < 3 ? 'left-0' : i > last - 3 ? 'right-0' : 'left-1/2 -translate-x-1/2',
                     )}
                   >
@@ -456,59 +479,74 @@ function ReplayerView({
                       <span className={cn('size-2 rounded-full', style.color)} />
                       {style.label}
                     </div>
-                    <div className="mt-0.5 text-zinc-300">{s.message}</div>
+                    <div className="mt-0.5 text-muted-foreground">{s.message}</div>
                   </div>
                 </div>
               </Fragment>
             );
           })}
         </div>
-        <div className="flex flex-wrap gap-1">
-          {STREETS.map((s) => {
-            const start = replay.streetStarts[s.value];
-            return (
-              <Button
-                key={s.value}
-                variant={step.street === s.value ? 'secondary' : 'ghost'}
-                size="sm"
-                disabled={start === undefined}
-                onClick={() => start !== undefined && setIndex(start)}
-              >
-                {s.label}
-              </Button>
-            );
-          })}
-        </div>
+        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
+          <div className="flex flex-wrap gap-1" role="group" aria-label="Rues">
+            {STREETS.map((s) => {
+              const start = replay.streetStarts[s.value];
+              return (
+                <button
+                  key={s.value}
+                  type="button"
+                  disabled={start === undefined}
+                  aria-current={step.street === s.value ? 'step' : undefined}
+                  onClick={() => start !== undefined && setIndex(start)}
+                  className={cn(
+                    'h-7 rounded-full px-3 text-footnote font-medium transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/40 disabled:opacity-30',
+                    step.street === s.value ? 'bg-fill-secondary text-foreground' : 'text-muted-foreground hover:bg-fill-quaternary hover:text-foreground',
+                  )}
+                >
+                  {s.label}
+                </button>
+              );
+            })}
+          </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-1">
-            <Button variant="outline" size="icon" onClick={onPrevHand} disabled={!onPrevHand} title="Main précédente (↑)">
+          <div className="flex items-center gap-1.5" role="group" aria-label="Lecture">
+            <Button variant="ghost" size="icon" onClick={onPrevHand} disabled={!onPrevHand} aria-label="Main précédente" title="Main précédente (↑)">
               <SkipBack />
             </Button>
             <Button
-              variant="outline"
+              variant="gray"
               size="icon"
               onClick={() => setIndex((i) => Math.max(i - 1, 0))}
               disabled={index === 0}
+              aria-label="Action précédente"
               title="Action précédente (←)"
             >
               <ChevronLeft />
             </Button>
-            <Button size="icon" onClick={togglePlay} title="Lecture / Pause (Espace)">
-              {playing ? <Pause /> : <Play />}
+            <Button
+              variant="prominent"
+              size="icon-lg"
+              onClick={togglePlay}
+              aria-label={playing ? 'Pause' : 'Lecture'}
+              title="Lecture / Pause (Espace)"
+            >
+              {playing ? <Pause className="fill-current" /> : <Play className="ml-0.5 fill-current" />}
             </Button>
             <Button
-              variant="outline"
+              variant="gray"
               size="icon"
               onClick={() => setIndex((i) => Math.min(i + 1, last))}
               disabled={index >= last}
+              aria-label="Action suivante"
               title="Action suivante (→)"
             >
               <ChevronRight />
             </Button>
-            <Button variant="outline" size="icon" onClick={onNextHand} disabled={!onNextHand} title="Main suivante (↓)">
+            <Button variant="ghost" size="icon" onClick={onNextHand} disabled={!onNextHand} aria-label="Main suivante" title="Main suivante (↓)">
               <SkipForward />
             </Button>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-end gap-1.5">
             <Button
               variant="ghost"
               size="icon"
@@ -516,16 +554,27 @@ function ReplayerView({
                 onPlayingChange(false);
                 setIndex(0);
               }}
+              aria-label="Recommencer"
               title="Recommencer"
             >
               <RotateCcw />
             </Button>
-            <Button variant="ghost" size="icon" onClick={onRandomHand} disabled={!onRandomHand} title="Main au hasard (filtres actifs)">
+            <Button variant="ghost" size="icon" onClick={onRandomHand} disabled={!onRandomHand} aria-label="Main au hasard" title="Main au hasard (filtres actifs)">
               <Shuffle />
             </Button>
-          </div>
-          <div className="flex items-center gap-3 text-xs text-muted-foreground">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={toggleSound}
+              aria-label={soundOn ? 'Couper le son' : 'Activer le son'}
+              title={soundOn ? 'Couper le son' : 'Activer le son'}
+              aria-pressed={soundOn}
+            >
+              {soundOn ? <Volume2 /> : <VolumeX />}
+            </Button>
             <Segmented
+              aria-label="Unité"
+              size="sm"
               value={unit}
               options={[
                 { value: 'stake', label: replay.isCash ? '€' : 'Jetons' },
@@ -533,16 +582,6 @@ function ReplayerView({
               ]}
               onChange={setReplayerUnit}
             />
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={toggleSound}
-              title={soundOn ? 'Couper le son' : 'Activer le son'}
-              aria-pressed={soundOn}
-            >
-              {soundOn ? <Volume2 /> : <VolumeX />}
-            </Button>
-            Vitesse
             {speedControl}
           </div>
         </div>

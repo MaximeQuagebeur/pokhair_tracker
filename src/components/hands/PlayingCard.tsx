@@ -2,7 +2,7 @@ import { SUIT_SYMBOLS } from '@/lib/poker/cards';
 import { cn } from '@/lib/utils';
 
 /** Four-colour deck. */
-const SUIT_COLORS: Record<string, string> = { s: '#1f2937', h: '#dc2626', d: '#2563eb', c: '#15803d' };
+const SUIT_COLORS: Record<string, string> = { s: '#2c2c2e', h: '#e0302a', d: '#1f6fe5', c: '#1a9a48' };
 
 const SIZES = {
   sm: 'w-8 h-[45px]',
@@ -62,11 +62,11 @@ export function MiniCard({ card }: { card: string }) {
   const suit = suitOf(card);
   return (
     <span
-      className="inline-flex h-5 min-w-[26px] items-center justify-center rounded-[3px] px-1 font-mono text-[11px] font-semibold text-white"
+      className="inline-flex h-[22px] min-w-[26px] items-center justify-center gap-px rounded-[5px] px-1 text-[12px] font-semibold leading-none text-white shadow-[inset_0_-1px_0_rgb(0_0_0/0.18)] dark:ring-1 dark:ring-inset dark:ring-white/15"
       style={{ backgroundColor: SUIT_COLORS[suit] }}
     >
       {rankLabel(card)}
-      {SUIT_SYMBOLS[suit]}
+      <span className="text-[11px]">{SUIT_SYMBOLS[suit]}</span>
     </span>
   );
 }

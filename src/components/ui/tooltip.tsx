@@ -1,48 +1,42 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type FocusEvent, type PointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Info } from 'lucide-react';
+import { useEscapeLayer } from '@/hooks/use-escape-layer';
+import { MOBILE_QUERY } from '@/hooks/use-is-mobile';
 import { cn } from '@/lib/utils';
 
-interface HoverTooltipProps {
-  content: ReactNode;
-  children: ReactNode;
-  align?: 'start' | 'center' | 'end';
-  className?: string;
-}
+const MAX_WIDTH = 288;
+const GAP = 8;
+const VIEWPORT_MARGIN = 8;
+/** Under this distance from the top of the viewport the bubble opens below its trigger. */
+const MIN_ROOM_ABOVE = 160;
 
-const bubbleClass =
-  'pointer-events-none absolute bottom-full z-50 mb-2 w-64 rounded-md border bg-card px-3 py-2 text-left text-xs font-normal normal-case leading-relaxed tracking-normal text-card-foreground opacity-0 shadow-lg transition-opacity delay-75';
-const alignClass = (align: HoverTooltipProps['align']) =>
-  cn(align === 'start' && 'left-0', align === 'end' && 'right-0', align === 'center' && 'left-1/2 -translate-x-1/2');
-
-/** CSS-only tooltip shown above its trigger on hover or keyboard focus (desktop only: touch has no hover). */
-export function HoverTooltip({ content, children, align = 'center', className }: HoverTooltipProps) {
-  return (
-    <span className={cn('group/tip relative inline-flex', className)}>
+/**
+ * Bubble drawn in a portal with fixed positioning, above (or below) its trigger: never clipped by a scrolling or
+ * rounded container.
+ */
+function Bubble({ id, anchor, children }: { id?: string; anchor: DOMRect; children: ReactNode }) {
+  const edge = MAX_WIDTH / 2 + VIEWPORT_MARGIN;
+  return createPortal(
+    <div
+      id={id}
+      role="tooltip"
+      className="glass-panel pointer-events-none fixed z-[70] w-max max-w-[18rem] -translate-x-1/2 rounded-lg px-3 py-2 text-left text-footnote font-normal normal-case leading-relaxed tracking-normal text-foreground"
+      style={{
+        left: Math.min(Math.max(anchor.left + anchor.width / 2, edge), window.innerWidth - edge),
+        ...(anchor.top < MIN_ROOM_ABOVE ? { top: anchor.bottom + GAP } : { bottom: window.innerHeight - anchor.top + GAP }),
+      }}
+    >
       {children}
-      <span
-        role="tooltip"
-        className={cn(bubbleClass, alignClass(align), 'group-focus-within/tip:opacity-100 group-hover/tip:opacity-100 max-md:hidden')}
-      >
-        {content}
-      </span>
-    </span>
+    </div>,
+    document.body,
   );
 }
 
-const FLOATING_MAX_WIDTH = 288;
-const FLOATING_GAP = 8;
-const VIEWPORT_MARGIN = 8;
-/** Under this distance from the top of the viewport the bubble opens below its trigger. */
-const FLOATING_MIN_ROOM_ABOVE = 160;
-
-/**
- * Tooltip drawn in a portal with fixed positioning: unlike HoverTooltip it is never clipped by a scrolling
- * container (tables). Shown on mouse hover only, closed as soon as the page scrolls or resizes.
- */
-export function FloatingTip({ content, children, className }: { content: ReactNode; children: ReactNode; className?: string }) {
+/** Hover (mouse) and keyboard focus: the rectangle of the trigger while the bubble shows, closed on scroll / resize. */
+function useAnchor() {
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
 
   useEffect(() => {
@@ -56,76 +50,79 @@ export function FloatingTip({ content, children, className }: { content: ReactNo
     };
   }, [anchor]);
 
-  const edge = FLOATING_MAX_WIDTH / 2 + VIEWPORT_MARGIN;
+  const handlers = {
+    onPointerEnter: (e: PointerEvent<HTMLElement>) => e.pointerType === 'mouse' && setAnchor(e.currentTarget.getBoundingClientRect()),
+    onPointerLeave: () => setAnchor(null),
+    onFocus: (e: FocusEvent<HTMLElement>) => e.target.matches(':focus-visible') && setAnchor(e.currentTarget.getBoundingClientRect()),
+    onBlur: () => setAnchor(null),
+  };
+  return { anchor, setAnchor, handlers };
+}
+
+/** Tooltip shown on mouse hover or keyboard focus of its trigger (desktop: touch screens have no hover). */
+export function FloatingTip({ content, children, className }: { content: ReactNode; children: ReactNode; className?: string }) {
+  const { anchor, handlers } = useAnchor();
   return (
-    <span
-      className={cn('inline-flex', className)}
-      onPointerEnter={(e) => e.pointerType === 'mouse' && setAnchor(e.currentTarget.getBoundingClientRect())}
-      onPointerLeave={() => setAnchor(null)}
-    >
+    <span className={cn('inline-flex', className)} {...handlers}>
       {children}
-      {anchor &&
-        createPortal(
-          <div
-            role="tooltip"
-            className="pointer-events-none fixed z-[70] w-max max-w-[18rem] -translate-x-1/2 rounded-md border bg-card px-3 py-2 text-left text-xs font-normal normal-case leading-relaxed tracking-normal text-card-foreground shadow-lg"
-            style={{
-              left: Math.min(Math.max(anchor.left + anchor.width / 2, edge), window.innerWidth - edge),
-              ...(anchor.top < FLOATING_MIN_ROOM_ABOVE
-                ? { top: anchor.bottom + FLOATING_GAP }
-                : { bottom: window.innerHeight - anchor.top + FLOATING_GAP }),
-            }}
-          >
-            {content}
-          </div>,
-          document.body,
-        )}
+      {anchor && <Bubble anchor={anchor}>{content}</Bubble>}
     </span>
   );
 }
 
-/** Info icon: hover on desktop, tap on touch screens (shown as a banner above the tab bar). */
-export function InfoTip({ content, align = 'center' }: { content: ReactNode; align?: HoverTooltipProps['align'] }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLSpanElement>(null);
+/** Info icon: hover or focus on desktop, tap on touch screens (shown as a banner above the tab bar). */
+export function InfoTip({ content }: { content: ReactNode }) {
+  const { anchor, handlers } = useAnchor();
+  const [pinned, setPinned] = useState(false);
+  const ref = useRef<HTMLButtonElement>(null);
+  const id = useId();
 
+  useEscapeLayer(() => setPinned(false), pinned);
   useEffect(() => {
-    if (!open) return;
-    const close = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    if (!pinned) return;
+    const close = (e: Event) => {
+      if (!ref.current?.contains(e.target as Node)) setPinned(false);
     };
-    const dismiss = () => setOpen(false);
+    const dismiss = () => setPinned(false);
     document.addEventListener('pointerdown', close);
     window.addEventListener('scroll', dismiss, { passive: true });
     return () => {
       document.removeEventListener('pointerdown', close);
       window.removeEventListener('scroll', dismiss);
     };
-  }, [open]);
+  }, [pinned]);
 
+  const shown = pinned || !!anchor;
   return (
-    <span ref={ref} className="group/tip relative inline-flex">
+    <>
       <button
+        ref={ref}
         type="button"
         aria-label="Information"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-        className="inline-flex size-3.5 items-center justify-center rounded-full text-muted-foreground/70 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:size-6 max-md:-m-1.5"
+        aria-expanded={shown}
+        aria-describedby={shown ? id : undefined}
+        onClick={() => window.matchMedia(MOBILE_QUERY).matches && setPinned((p) => !p)}
+        {...handlers}
+        className="inline-flex size-3.5 items-center justify-center rounded-full text-tertiary transition-colors hover:text-muted-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/40 max-md:-m-1.5 max-md:size-6"
       >
         <Info className="size-3.5" />
       </button>
-      <span
-        role="tooltip"
-        className={cn(
-          bubbleClass,
-          alignClass(align),
-          'md:group-focus-within/tip:opacity-100 md:group-hover/tip:opacity-100',
-          'max-md:fixed max-md:inset-x-4 max-md:bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] max-md:left-4 max-md:w-auto max-md:translate-x-0 max-md:rounded-2xl max-md:bg-card/95 max-md:p-4 max-md:text-sm max-md:shadow-2xl max-md:backdrop-blur-xl',
-          open && 'opacity-100',
+      {anchor && !pinned && (
+        <Bubble id={id} anchor={anchor}>
+          {content}
+        </Bubble>
+      )}
+      {pinned &&
+        createPortal(
+          <div
+            id={id}
+            role="tooltip"
+            className="glass-panel fixed inset-x-4 bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] z-[70] animate-fade-in rounded-2xl p-4 text-left text-subheadline font-normal normal-case leading-relaxed tracking-normal text-foreground"
+          >
+            {content}
+          </div>,
+          document.body,
         )}
-      >
-        {content}
-      </span>
-    </span>
+    </>
   );
 }

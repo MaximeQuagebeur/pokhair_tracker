@@ -2,66 +2,224 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Design tokens after the Apple Human Interface Guidelines: dynamic system colors (grouped backgrounds, labels,
+ * fills, separators), system blue as the accent, green / red kept for gains / losses only.
+ * Colors are RGB channels so Tailwind opacity modifiers work (`bg-primary/15`); colors that carry their own
+ * alpha (separators, fills) are complete values.
+ */
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 240 10% 3.9%;
-    --card: 0 0% 100%;
-    --card-foreground: 240 10% 3.9%;
-    --primary: 142 71% 36%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 240 4.8% 95.9%;
-    --secondary-foreground: 240 5.9% 10%;
-    --muted: 240 4.8% 95.9%;
-    --muted-foreground: 240 3.8% 46.1%;
-    --accent: 240 4.8% 95.9%;
-    --accent-foreground: 240 5.9% 10%;
-    --destructive: 0 72% 51%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 240 5.9% 90%;
-    --input: 240 5.9% 90%;
-    --ring: 142 71% 36%;
-    --radius: 0.45rem;
+    color-scheme: light;
+    --background: 242 242 247;
+    --card: 255 255 255;
+    --elevated: 255 255 255;
+    --foreground: 29 29 31;
+    --muted-foreground: 110 110 115;
+    --tertiary-foreground: 165 165 170;
+    --primary: 0 122 255;
+    --primary-foreground: 255 255 255;
+    --positive: 36 138 61;
+    --negative: 215 0 21;
+    --warning: 201 52 0;
+    /* Opaque fills, for the legacy `secondary` / `muted` / `accent` utilities. */
+    --secondary: 233 233 238;
+    --muted: 238 238 242;
+    --accent: 229 229 234;
+    --separator: rgb(60 60 67 / 0.14);
+    --separator-strong: rgb(60 60 67 / 0.24);
+    --fill: rgb(120 120 128 / 0.2);
+    --fill-secondary: rgb(120 120 128 / 0.16);
+    --fill-tertiary: rgb(118 118 128 / 0.12);
+    --fill-quaternary: rgb(116 116 128 / 0.08);
+    /* Liquid Glass approximation: tint, edge highlight and shadow of the floating controls layer. */
+    --glass: 250 250 252;
+    --glass-alpha: 0.72;
+    --glass-edge: rgb(255 255 255 / 0.65);
+    --glass-shadow: 0 10px 34px rgb(0 0 0 / 0.1), 0 2px 6px rgb(0 0 0 / 0.06);
+    --sidebar: 236 236 241;
+    --thumb: 255 255 255;
+    --chart-net: 52 199 89;
+    --chart-ev: 255 149 0;
+    --chart-showdown: 0 122 255;
+    --chart-non-showdown: 255 59 48;
+    /* iOS text styles (phones). */
+    --fs-large-title: 2.125rem;
+    --fs-title-1: 1.75rem;
+    --fs-title-2: 1.375rem;
+    --fs-title-3: 1.25rem;
+    --fs-headline: 1.0625rem;
+    --fs-body: 1.0625rem;
+    --fs-callout: 1rem;
+    --fs-subheadline: 0.9375rem;
+    --fs-footnote: 0.8125rem;
+    --fs-caption: 0.75rem;
+    --fs-caption-2: 0.6875rem;
   }
 
   .dark {
-    --background: 240 10% 3.9%;
-    --foreground: 0 0% 98%;
-    --card: 240 10% 5.5%;
-    --card-foreground: 0 0% 98%;
-    --primary: 142 71% 45%;
-    --primary-foreground: 144 80% 6%;
-    --secondary: 240 3.7% 15.9%;
-    --secondary-foreground: 0 0% 98%;
-    --muted: 240 3.7% 15.9%;
-    --muted-foreground: 240 5% 64.9%;
-    --accent: 240 3.7% 15.9%;
-    --accent-foreground: 0 0% 98%;
-    --destructive: 0 62.8% 50%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 240 3.7% 15.9%;
-    --input: 240 3.7% 15.9%;
-    --ring: 142 71% 45%;
+    color-scheme: dark;
+    --background: 0 0 0;
+    --card: 28 28 30;
+    --elevated: 44 44 46;
+    --foreground: 245 245 247;
+    --muted-foreground: 152 152 159;
+    --tertiary-foreground: 99 99 104;
+    --primary: 10 132 255;
+    --positive: 48 209 88;
+    --negative: 255 69 58;
+    --warning: 255 159 10;
+    --secondary: 44 44 46;
+    --muted: 38 38 40;
+    --accent: 50 50 54;
+    --separator: rgb(84 84 88 / 0.5);
+    --separator-strong: rgb(84 84 88 / 0.75);
+    --fill: rgb(120 120 128 / 0.36);
+    --fill-secondary: rgb(120 120 128 / 0.32);
+    --fill-tertiary: rgb(118 118 128 / 0.24);
+    --fill-quaternary: rgb(118 118 128 / 0.18);
+    --glass: 34 34 37;
+    --glass-alpha: 0.7;
+    --glass-edge: rgb(255 255 255 / 0.09);
+    --glass-shadow: 0 10px 34px rgb(0 0 0 / 0.5), 0 2px 6px rgb(0 0 0 / 0.3);
+    --sidebar: 22 22 24;
+    --thumb: 99 99 102;
+    --chart-net: 48 209 88;
+    --chart-ev: 255 159 10;
+    --chart-showdown: 10 132 255;
+    --chart-non-showdown: 255 69 58;
+  }
+
+  /* macOS / desktop text styles, denser than iOS. */
+  @media (min-width: 768px) {
+    :root {
+      --fs-large-title: 1.75rem;
+      --fs-title-1: 1.375rem;
+      --fs-title-2: 1.1875rem;
+      --fs-title-3: 1rem;
+      --fs-headline: 0.875rem;
+      --fs-body: 0.875rem;
+      --fs-callout: 0.8125rem;
+      --fs-subheadline: 0.8125rem;
+      --fs-footnote: 0.75rem;
+      --fs-caption: 0.6875rem;
+      --fs-caption-2: 0.625rem;
+    }
   }
 
   * {
     @apply border-border;
   }
 
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
   body {
-    @apply bg-background text-foreground antialiased;
-    font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    @apply bg-background text-body text-foreground antialiased;
+    font-family:
+      system-ui,
+      -apple-system,
+      BlinkMacSystemFont,
+      'SF Pro Text',
+      'Segoe UI Variable Text',
+      'Segoe UI',
+      Roboto,
+      'Helvetica Neue',
+      Arial,
+      sans-serif;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: rgb(var(--primary) / 0.25);
+  }
+
+  /* Keyboard focus ring in the accent color; controls drawing their own ring opt out with `outline-none`. */
+  :focus-visible {
+    outline: 2px solid rgb(var(--primary) / 0.6);
+    outline-offset: 2px;
   }
 
   @media (max-width: 767px) {
-    html {
-      -webkit-text-size-adjust: 100%;
-      overflow-x: hidden;
+    /* `clip` rather than `hidden`: no scroll container, so the sticky navigation bar keeps sticking. */
+    html,
+    body {
+      overflow-x: clip;
     }
     body {
-      overflow-x: hidden;
       -webkit-tap-highlight-color: transparent;
       touch-action: manipulation;
     }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer components {
+  /* Floating controls layer (sidebar, tab bar, toolbars, popovers): never used for content. */
+  .glass {
+    background-color: rgb(var(--glass) / var(--glass-alpha));
+    -webkit-backdrop-filter: blur(28px) saturate(180%);
+    backdrop-filter: blur(28px) saturate(180%);
+    box-shadow:
+      inset 0 0 0 1px var(--glass-edge),
+      var(--glass-shadow);
+  }
+
+  /* Thicker variant for panels carrying text and controls (menus, popovers). */
+  .glass-panel {
+    background-color: rgb(var(--elevated) / 0.9);
+    -webkit-backdrop-filter: blur(32px) saturate(190%);
+    backdrop-filter: blur(32px) saturate(190%);
+    box-shadow:
+      inset 0 0 0 1px var(--glass-edge),
+      0 14px 44px rgb(0 0 0 / 0.16),
+      0 2px 8px rgb(0 0 0 / 0.08);
+  }
+  .dark .glass-panel {
+    box-shadow:
+      inset 0 0 0 1px var(--glass-edge),
+      0 14px 44px rgb(0 0 0 / 0.55),
+      0 2px 8px rgb(0 0 0 / 0.35);
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    .glass,
+    .glass-panel {
+      background-color: rgb(var(--elevated));
+    }
+  }
+
+  /* Scroll edge effect: content fades out under a sticky bar instead of a hard background. */
+  .scroll-edge {
+    background: linear-gradient(to bottom, rgb(var(--background)) 55%, rgb(var(--background) / 0));
+  }
+
+  .scrollbar-none {
+    scrollbar-width: none;
+  }
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Electron macOS window without title bar: draggable areas, their controls stay clickable. */
+  .mac-titlebar .drag {
+    -webkit-app-region: drag;
+  }
+  .mac-titlebar .drag :is(a, button, input, select, textarea, label, [role='button'], [tabindex]) {
+    -webkit-app-region: no-drag;
+  }
+  /* A drag region swallows the clicks of whatever covers it: overlays (replayer, sheets, popovers) opt out. */
+  .mac-titlebar :is([role='dialog'], [data-dialog]) {
+    -webkit-app-region: no-drag;
   }
 }

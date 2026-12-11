@@ -1,36 +1,36 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { HoverTooltip } from '@/components/ui/tooltip';
+import { Card } from '@/components/ui/card';
+import { FloatingTip } from '@/components/ui/tooltip';
 import { useIsMobile } from '@/hooks/use-is-mobile';
 import type { CurveExtremes, CurvePoint, Unit } from '@/lib/poker/stats';
-import { cn, formatAmount } from '@/lib/utils';
+import { cn, formatAmount, toneClass } from '@/lib/utils';
 
 const SERIES = [
   {
     key: 'net',
     label: 'Net Won',
-    color: '#22c55e',
+    color: 'rgb(var(--chart-net))',
     info: 'Gains réels cumulés, rake déduit : ce que vous avez réellement gagné ou perdu.',
   },
   {
     key: 'ev',
     label: 'All-In EV',
-    color: '#eab308',
+    color: 'rgb(var(--chart-ev))',
     info: 'Gains attendus : lors d\'un all-in avant la river, le résultat réel est remplacé par votre équité dans le pot. L\'écart avec Net Won mesure votre chance (variance).',
   },
   {
     key: 'showdown',
     label: 'Showdown',
-    color: '#3b82f6',
+    color: 'rgb(var(--chart-showdown))',
     info: 'Gains cumulés des mains allées jusqu\'à l\'abattage (cartes retournées). Reflète la force de vos mains et de vos value bets.',
   },
   {
     key: 'nonShowdown',
     label: 'Non-Showdown',
-    color: '#ef4444',
+    color: 'rgb(var(--chart-non-showdown))',
     info: 'Gains cumulés des mains terminées sans abattage (un joueur a tout remporté car les autres se sont couchés). Reflète votre agressivité : vols, bluffs et blindes perdues.',
   },
 ] as const;
@@ -43,6 +43,7 @@ const DAY_MS = 86_400_000;
 const dayFormat = new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', year: '2-digit' });
 const hourFormat = new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const fullFormat = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
+const AXIS_TICK = { fill: 'rgb(var(--muted-foreground))' };
 
 interface PerformanceChartProps {
   data: CurvePoint[];
@@ -57,6 +58,8 @@ interface PerformanceChartProps {
   onHandClick?: (point: CurvePoint) => void;
   /** Hand number marked by a vertical line (the point picked on a phone). */
   selectedX?: number;
+  /** View options (axis, unit) shown in the header. */
+  controls?: ReactNode;
 }
 
 export function PerformanceChart({
@@ -68,6 +71,7 @@ export function PerformanceChart({
   series,
   onHandClick,
   selectedX,
+  controls,
 }: PerformanceChartProps) {
   const [hidden, setHidden] = useState<Set<SeriesKey>>(new Set());
   const mobile = useIsMobile();
@@ -99,63 +103,67 @@ export function PerformanceChart({
     });
 
   return (
-    <Card className="max-md:rounded-2xl">
-      <CardHeader className="flex-row items-start justify-between space-y-0 max-md:flex-col max-md:gap-3 max-md:p-4">
-        <div className="space-y-1.5">
-          <CardTitle className="max-md:text-base">
-            <span className="md:hidden">Performance</span>
-            <span className="max-md:hidden">Graphique de performance</span>
-          </CardTitle>
-          <CardDescription>
-            Gains cumulés par {xAxis === 'hand' ? 'nombre de mains jouées' : 'tournoi joué'}
+    <Card className="overflow-hidden">
+      <div className="flex flex-wrap items-start justify-between gap-3 p-5 pb-3 max-md:p-4 max-md:pb-2">
+        <div className="min-w-0">
+          <h2 className="text-headline">Performance</h2>
+          <p className="mt-0.5 text-footnote text-muted-foreground">
+            Gains cumulés par {xAxis === 'hand' ? 'main jouée' : 'tournoi joué'}
             {clickable && (
               <>
-                <span className="max-md:hidden"> · cliquez sur le graphique pour rejouer la main</span>
+                <span className="max-md:hidden"> · cliquez sur la courbe pour rejouer une main</span>
                 <span className="md:hidden"> · touchez un point pour rejouer la main</span>
               </>
             )}
-          </CardDescription>
+          </p>
         </div>
-        <div className="flex flex-wrap justify-end gap-2 max-md:grid max-md:w-full max-md:grid-cols-2">
-          {visibleSeries.map((s) => (
-            <HoverTooltip
+        {controls && <div className="flex flex-wrap items-center gap-2">{controls}</div>}
+      </div>
+
+      <div className="grid grid-cols-2 gap-2 px-5 max-md:px-4 md:flex md:flex-wrap">
+        {visibleSeries.map((s) => {
+          const off = hidden.has(s.key);
+          const value = last?.[s.key];
+          return (
+            <FloatingTip
               key={s.key}
               content={xAxis === 'tournament' && s.key === 'net' ? TOURNAMENT_NET_INFO : s.info}
-              align="end"
-              className="max-md:w-full max-md:min-w-0"
+              className="min-w-0 max-md:w-full"
             >
               <button
                 type="button"
+                aria-pressed={!off}
                 onClick={() => toggle(s.key)}
+                title={off ? `Afficher ${s.label}` : `Masquer ${s.label}`}
                 className={cn(
-                  'flex flex-col items-stretch gap-0.5 rounded-md border px-2.5 py-1 text-xs transition-opacity',
-                  'max-md:w-full max-md:min-w-0 max-md:rounded-xl max-md:py-2',
-                  hidden.has(s.key) && 'opacity-40',
+                  'flex w-full min-w-0 flex-col gap-0.5 rounded-xl bg-fill-quaternary px-3 py-2 text-left transition-[opacity,background-color] hover:bg-fill-tertiary focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/40 md:min-w-[11.5rem]',
+                  off && 'opacity-40',
                 )}
               >
-                <span className="flex items-center gap-2">
+                <span className="flex items-center gap-2 text-footnote">
                   <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: s.color }} />
-                  <span className="max-md:truncate">{s.label}</span>
-                  {last && (
-                    <span className="ml-auto tabular-nums text-muted-foreground">{formatAmount(last[s.key], unit)}</span>
+                  <span className="truncate font-medium">{s.label}</span>
+                  {value !== undefined && (
+                    <span className={cn('ml-auto shrink-0 font-medium tabular-nums', toneClass(value))}>{formatAmount(value, unit)}</span>
                   )}
                 </span>
                 {extremes && (
-                  <span className="flex justify-between gap-2 text-[10px] tabular-nums text-muted-foreground">
-                    <span>Min {formatAmount(extremes[s.key].min, unit)}</span>
-                    <span>Max {formatAmount(extremes[s.key].max, unit)}</span>
+                  <span className="flex justify-between gap-3 text-caption-2 tabular-nums text-muted-foreground">
+                    <span className="truncate">Min {formatAmount(extremes[s.key].min, unit)}</span>
+                    <span className="truncate">Max {formatAmount(extremes[s.key].max, unit)}</span>
                   </span>
                 )}
               </button>
-            </HoverTooltip>
-          ))}
-        </div>
-      </CardHeader>
-      <CardContent className="h-[520px] max-md:h-[300px] max-md:px-1 max-md:pb-3">
+            </FloatingTip>
+          );
+        })}
+      </div>
+
+      <div className="h-[460px] px-2 pb-3 max-md:h-[290px] max-md:px-0">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart
             data={data}
-            margin={mobile ? { top: 4, right: 0, bottom: 0, left: 4 } : { top: 8, right: 8, bottom: 8, left: 16 }}
+            margin={mobile ? { top: 12, right: 0, bottom: 0, left: 8 } : { top: 16, right: 4, bottom: 4, left: 12 }}
             style={clickable ? { cursor: 'pointer' } : undefined}
             onClick={
               clickable
@@ -166,32 +174,44 @@ export function PerformanceChart({
                 : undefined
             }
           >
-            <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+            <CartesianGrid vertical={false} stroke="var(--separator)" />
             <XAxis
               dataKey="x"
               type="number"
               domain={[0, 'dataMax']}
-              minTickGap={24}
-              tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: mobile ? 10 : 12 }}
+              minTickGap={28}
+              axisLine={false}
+              tickLine={false}
+              tickMargin={8}
+              tick={{ ...AXIS_TICK, fontSize: mobile ? 10 : 11 }}
               tickFormatter={formatTick}
             />
             <YAxis
               orientation="right"
-              width={mobile ? 58 : 80}
-              tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: mobile ? 10 : 12 }}
+              width={mobile ? 62 : 84}
+              axisLine={false}
+              tickLine={false}
+              tickMargin={6}
+              tick={{ ...AXIS_TICK, fontSize: mobile ? 10 : 11 }}
               tickFormatter={(v: number) => formatAmount(v, unit)}
             />
-            <ReferenceLine y={0} stroke="hsl(var(--muted-foreground))" strokeOpacity={0.5} />
+            <ReferenceLine y={0} stroke="rgb(var(--muted-foreground))" strokeOpacity={0.45} strokeDasharray="4 4" />
             {selectedX !== undefined && (
-              <ReferenceLine x={selectedX} stroke="hsl(var(--primary))" strokeWidth={2} strokeDasharray="4 3" />
+              <ReferenceLine x={selectedX} stroke="rgb(var(--primary))" strokeWidth={2} strokeDasharray="4 3" />
             )}
             <Tooltip
+              cursor={{ stroke: 'rgb(var(--muted-foreground))', strokeOpacity: 0.35, strokeWidth: 1 }}
               contentStyle={{
-                background: 'hsl(var(--card))',
-                border: '1px solid hsl(var(--border))',
-                borderRadius: 8,
+                background: 'rgb(var(--elevated) / 0.94)',
+                border: 'none',
+                borderRadius: 12,
+                boxShadow: '0 10px 30px rgb(0 0 0 / 0.18), inset 0 0 0 1px var(--glass-edge)',
+                backdropFilter: 'blur(20px)',
                 fontSize: 12,
+                padding: '8px 12px',
               }}
+              labelStyle={{ color: 'rgb(var(--muted-foreground))', marginBottom: 4 }}
+              itemStyle={{ padding: 0 }}
               labelFormatter={(v) =>
                 byDate
                   ? `${xLabel} #${Number(v).toLocaleString('fr-FR')} · ${fullFormat.format(timeAt(Number(v)))}`
@@ -205,8 +225,9 @@ export function PerformanceChart({
                 dataKey={s.key}
                 name={s.label}
                 stroke={s.color}
-                strokeWidth={2}
+                strokeWidth={s.key === 'net' ? 2.5 : 1.75}
                 dot={false}
+                activeDot={{ r: 4, strokeWidth: 0 }}
                 type="basis"
                 hide={hidden.has(s.key)}
                 isAnimationActive={false}
@@ -214,7 +235,7 @@ export function PerformanceChart({
             ))}
           </LineChart>
         </ResponsiveContainer>
-      </CardContent>
+      </div>
     </Card>
   );
 }

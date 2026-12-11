@@ -2,7 +2,9 @@ import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 import { BottomNav } from '@/components/layout/BottomNav';
 import { Sidebar } from '@/components/layout/sidebar';
+import { StoreHydration } from '@/components/providers/store-hydration';
 import { SyncProvider } from '@/components/providers/sync-provider';
+import { Toaster } from '@/components/ui/toast';
 import { THEME_SCRIPT } from '@/lib/theme';
 import './globals.css';
 
@@ -26,7 +28,10 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
-  themeColor: '#0f172a',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#f2f2f7' },
+    { media: '(prefers-color-scheme: dark)', color: '#000000' },
+  ],
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
@@ -37,18 +42,22 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       </head>
       <body>
         <SyncProvider>
+          <StoreHydration />
           {/* Phones scroll the document (native iOS feel); desktop keeps the fixed sidebar layout. */}
           <div className="flex md:h-dvh md:overflow-hidden">
             <Sidebar />
-            <div className="flex min-w-0 flex-1 flex-col">
-              <main className="flex-1 px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-[calc(0.75rem+env(safe-area-inset-top))] md:overflow-y-auto md:py-5">
+            <main className="relative min-w-0 flex-1 md:overflow-y-auto">
+              {/* macOS window without title bar: its top edge stays draggable. */}
+              <div aria-hidden className="drag absolute inset-x-0 top-0 hidden h-6 mac:block" />
+              <div className="mx-auto w-full max-w-[1400px] px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-[calc(0.25rem+env(safe-area-inset-top))] md:px-8 md:pb-12 md:pt-7">
                 {children}
-              </main>
-            </div>
+              </div>
+            </main>
           </div>
           {/* Blurred strip behind the translucent iOS status bar. */}
-          <div className="pointer-events-none fixed inset-x-0 top-0 z-40 h-[env(safe-area-inset-top)] bg-background/70 backdrop-blur-xl md:hidden" />
+          <div className="pointer-events-none fixed inset-x-0 top-0 z-40 h-[env(safe-area-inset-top)] bg-background/75 backdrop-blur-xl md:hidden" />
           <BottomNav />
+          <Toaster />
         </SyncProvider>
       </body>
     </html>

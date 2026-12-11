@@ -7,11 +7,20 @@ import { cn } from '@/lib/utils';
 const GRID = Array.from(GRID_RANKS, (r1, i) =>
   Array.from(GRID_RANKS, (r2, j) => (i === j ? r1 + r2 : i < j ? `${r1}${r2}s` : `${r2}${r1}o`)),
 );
+const ALL = GRID.flat();
+const BROADWAY = 'AKQJT';
+
+/** One-tap groups of hands; a group already fully selected is removed instead. */
+const PRESETS: { label: string; hands: string[] }[] = [
+  { label: 'Paires', hands: ALL.filter((h) => h.length === 2) },
+  { label: 'Broadways', hands: ALL.filter((h) => BROADWAY.includes(h[0]) && BROADWAY.includes(h[1])) },
+  { label: 'Assorties', hands: ALL.filter((h) => h.endsWith('s')) },
+];
 
 interface StartingHandsPickerProps {
   value: string[];
   onChange: (value: string[]) => void;
-  /** Phone layout: cells fill the width. */
+  /** Cells fill the width (filter panels); always the case on phones. */
   fill?: boolean;
 }
 
@@ -36,15 +45,52 @@ export function StartingHandsPicker({ value, onChange, fill }: StartingHandsPick
     onChange([...state.set]);
   };
 
+  const togglePreset = (hands: string[]) => {
+    const next = new Set(value);
+    const all = hands.every((h) => next.has(h));
+    for (const h of hands) {
+      if (all) next.delete(h);
+      else next.add(h);
+    }
+    onChange([...next]);
+  };
+
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {PRESETS.map((p) => {
+          const on = p.hands.every((h) => selected.has(h));
+          return (
+            <button
+              key={p.label}
+              type="button"
+              aria-pressed={on}
+              onClick={() => togglePreset(p.hands)}
+              className={cn(
+                'h-7 rounded-full px-3 text-footnote font-medium transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/40 max-md:h-9',
+                on ? 'bg-primary text-primary-foreground' : 'bg-fill-tertiary hover:bg-fill-secondary',
+              )}
+            >
+              {p.label}
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          onClick={() => onChange([])}
+          disabled={!value.length}
+          className="ml-auto h-7 rounded-full px-2 text-footnote text-primary hover:bg-primary/10 disabled:opacity-40 max-md:h-9"
+        >
+          Effacer
+        </button>
+      </div>
       <div
-        className={cn('grid select-none gap-px', fill ? 'w-full' : 'w-fit')}
+        className={cn('grid select-none gap-[3px]', fill ? 'w-full touch-pan-y' : 'w-fit touch-none max-md:w-full max-md:touch-pan-y')}
         style={{ gridTemplateColumns: 'repeat(13, minmax(0, 1fr))' }}
         role="group"
         aria-label="Mains de départ"
       >
-        {GRID.flat().map((hand) => {
+        {ALL.map((hand) => {
           const on = selected.has(hand);
           return (
             <button
@@ -58,15 +104,16 @@ export function StartingHandsPicker({ value, onChange, fill }: StartingHandsPick
               }}
               onPointerEnter={() => apply(hand)}
               className={cn(
-                'flex items-center justify-center rounded-[2px] font-mono font-semibold transition-colors',
-                fill ? 'aspect-square text-[9px]' : 'h-7 w-9 text-[11px]',
+                'flex items-center justify-center rounded-[5px] font-semibold tabular-nums tracking-tight transition-colors',
+                // Phones always get the fluid grid (the popover becomes a sheet there).
+                fill ? 'aspect-square text-[9px]' : 'h-7 w-[34px] text-[11px] max-md:aspect-square max-md:h-auto max-md:w-auto max-md:text-[9px]',
                 on
                   ? 'bg-primary text-primary-foreground'
                   : hand.length === 2
-                    ? 'bg-muted text-foreground hover:bg-accent'
+                    ? 'bg-fill text-foreground hover:bg-fill-secondary'
                     : hand.endsWith('s')
-                      ? 'bg-muted/60 text-muted-foreground hover:bg-accent'
-                      : 'bg-muted/30 text-muted-foreground hover:bg-accent',
+                      ? 'bg-fill-tertiary text-foreground/80 hover:bg-fill-secondary'
+                      : 'bg-fill-quaternary text-muted-foreground hover:bg-fill-secondary',
               )}
             >
               {hand}
@@ -74,14 +121,11 @@ export function StartingHandsPicker({ value, onChange, fill }: StartingHandsPick
           );
         })}
       </div>
-      <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-        <span>
-          {value.length ? `${value.length} main${value.length > 1 ? 's' : ''} sélectionnée${value.length > 1 ? 's' : ''}` : 'Aucune sélection : toutes les mains'}
-        </span>
-        <button type="button" onClick={() => onChange([])} disabled={!value.length} className="underline-offset-2 hover:underline disabled:opacity-40">
-          Effacer
-        </button>
-      </div>
+      <p className="text-footnote text-muted-foreground">
+        {value.length
+          ? `${value.length} main${value.length > 1 ? 's' : ''} sélectionnée${value.length > 1 ? 's' : ''}`
+          : 'Aucune sélection : toutes les mains sont incluses.'}
+      </p>
     </div>
   );
 }

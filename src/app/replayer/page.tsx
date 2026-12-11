@@ -2,7 +2,10 @@
 
 import Link from 'next/link';
 import { useMemo } from 'react';
+import { CirclePlay, LoaderCircle } from 'lucide-react';
 import { MobileReplayer } from '@/components/hands/MobileReplayer';
+import { buttonVariants } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
 import { useHandSearch } from '@/hooks/use-hand-search';
 import type { HandRecord } from '@/lib/poker/types';
 import { useHandFilterStore } from '@/stores/useHandFilterStore';
@@ -22,15 +25,26 @@ export default function ReplayerPage() {
   const index = found >= 0 ? found : 0;
   const hand = found >= 0 ? filtered[found] : (all.find((h) => h.id === selectedHandId) ?? filtered[0]);
 
-  if (!hands) return <p className="py-24 text-center text-sm text-muted-foreground">Chargement…</p>;
+  if (!hands) {
+    return (
+      <p className="flex items-center justify-center gap-2 py-24 text-subheadline text-muted-foreground">
+        <LoaderCircle className="size-4 animate-spin" />
+        Chargement…
+      </p>
+    );
+  }
   if (!hand) {
     return (
-      <div className="flex flex-col items-center gap-4 py-24 text-center">
-        <p className="text-muted-foreground">Aucune main à rejouer.</p>
-        <Link href="/settings/" className="rounded-md border px-6 py-3 text-sm font-medium active:bg-accent">
-          Synchroniser
+      <EmptyState
+        icon={CirclePlay}
+        title="Aucune main à rejouer"
+        description="Synchronisez vos mains depuis les réglages, puis touchez une main dans la liste pour la rejouer ici."
+        className="py-24"
+      >
+        <Link href="/settings/" className={buttonVariants({ variant: 'prominent' })}>
+          Ouvrir les réglages
         </Link>
-      </div>
+      </EmptyState>
     );
   }
 

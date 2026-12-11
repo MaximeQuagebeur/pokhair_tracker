@@ -1,6 +1,32 @@
 import { clsx, type ClassValue } from 'clsx';
-import { twMerge } from 'tailwind-merge';
+import { extendTailwindMerge } from 'tailwind-merge';
 import type { Unit } from './poker/stats';
+
+// The custom text styles and shadows must not be mistaken for colors (`text-body` vs `text-primary`).
+const twMerge = extendTailwindMerge({
+  extend: {
+    classGroups: {
+      'font-size': [
+        {
+          text: [
+            'large-title',
+            'title-1',
+            'title-2',
+            'title-3',
+            'headline',
+            'body',
+            'callout',
+            'subheadline',
+            'footnote',
+            'caption',
+            'caption-2',
+          ],
+        },
+      ],
+      shadow: [{ shadow: ['card', 'raised', 'thumb'] }],
+    },
+  },
+});
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -22,3 +48,11 @@ export function formatNumber(value: number | null, digits = 1, suffix = '') {
   if (value === null || !Number.isFinite(value)) return '—';
   return value.toLocaleString('fr-FR', { minimumFractionDigits: digits, maximumFractionDigits: digits }) + suffix;
 }
+
+/** Text color of a gain / loss (neutral for 0 or unknown). */
+export function toneClass(value: number | null | undefined) {
+  return cn(value != null && value > 0 && 'text-positive', value != null && value < 0 && 'text-negative');
+}
+
+/** "+12,50 €" for gains, unchanged otherwise. */
+export const signed = (text: string, value: number) => (value > 0 ? `+${text}` : text);

@@ -23,7 +23,7 @@ export function HandTagPills({ tags, max = 2, size = 'sm' }: { tags: readonly Ha
         <span
           title={hidden.map((t) => t.name).join(', ')}
           className={cn(
-            'inline-flex shrink-0 items-center rounded-full bg-secondary px-2 font-semibold leading-none text-secondary-foreground',
+            'inline-flex shrink-0 items-center rounded-full bg-fill-tertiary px-2 font-semibold leading-none text-muted-foreground',
             size === 'sm' ? 'h-5 text-[11px]' : 'h-7 text-xs',
           )}
         >
@@ -66,44 +66,40 @@ export function HandTagsDialog({ handId, onClose }: { handId: string; onClose: (
       ) : (
         <>
           {tags.length ? (
-            <ul className="flex flex-col gap-0.5">
+            <ul className="overflow-hidden rounded-xl bg-fill-quaternary">
               {tags.map((t) => {
                 const on = active.has(t.id);
                 return (
-                  <li key={t.id}>
+                  <li key={t.id} className="border-b last:border-0">
                     <button
                       type="button"
                       role="checkbox"
                       aria-checked={on}
                       onClick={() => void setHandTag(handId, t.id, !on)}
-                      className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                      className="flex min-h-11 w-full items-center gap-3 px-3.5 py-2 text-left transition-colors hover:bg-fill-quaternary focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-primary/40"
                     >
                       <TagPill tag={t} size="md" />
-                      <span
-                        className={cn(
-                          'ml-auto flex size-5 shrink-0 items-center justify-center rounded border',
-                          on ? 'border-primary bg-primary text-primary-foreground' : 'border-input',
-                        )}
-                      >
-                        {on && <Check className="size-3.5" strokeWidth={3} />}
-                      </span>
+                      <Check
+                        strokeWidth={3}
+                        className={cn('ml-auto size-[18px] shrink-0 text-primary transition-opacity', on ? 'opacity-100' : 'opacity-0')}
+                      />
                     </button>
                   </li>
                 );
               })}
             </ul>
           ) : (
-            <p className="text-sm text-muted-foreground">
+            <p className="text-subheadline text-muted-foreground">
               Aucun tag pour l&apos;instant. Créez-en un pour retrouver vos mains plus tard (à analyser, bad beat, bluff…).
             </p>
           )}
           <div className="mt-4 flex gap-2">
-            <Button className="flex-1" onClick={() => setView({ name: 'form', tag: 'new', back: 'assign' })}>
+            <Button variant="tinted" className="flex-1" onClick={() => setView({ name: 'form', tag: 'new', back: 'assign' })}>
               <Plus />
               Nouveau tag
             </Button>
             {tags.length > 0 && (
-              <Button variant="outline" onClick={() => setView({ name: 'manage' })}>
+              <Button variant="gray" onClick={() => setView({ name: 'manage' })}>
                 <Settings2 />
                 Gérer
               </Button>
@@ -127,12 +123,15 @@ export function HandTagsControl({ handId, compact }: { handId: string; compact?:
         <button
           type="button"
           onClick={() => setOpen(true)}
-          aria-label="Taguer la main"
-          className="relative flex size-10 shrink-0 items-center justify-center rounded-full text-muted-foreground transition active:scale-90 active:bg-accent"
+          aria-label={tags.length ? `Tags de la main (${tags.length})` : 'Taguer la main'}
+          className={cn(
+            'relative flex size-10 shrink-0 items-center justify-center rounded-full transition active:scale-90 active:bg-fill-tertiary',
+            tags.length ? 'text-primary' : 'text-muted-foreground',
+          )}
         >
           <Tag className="size-5" />
           {tags.length > 0 && (
-            <span className="absolute right-1 top-1 flex size-4 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground">
+            <span className="absolute right-0.5 top-0.5 flex size-4 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground">
               {tags.length}
             </span>
           )}
@@ -140,7 +139,7 @@ export function HandTagsControl({ handId, compact }: { handId: string; compact?:
       ) : (
         <>
           {tags.length > 0 && <HandTagPills tags={tags} max={3} />}
-          <Button variant="outline" size="sm" onClick={() => setOpen(true)} title="Taguer cette main">
+          <Button variant="gray" size="sm" onClick={() => setOpen(true)} title="Taguer cette main">
             <Tag />
             {tags.length ? 'Tags' : 'Taguer'}
           </Button>

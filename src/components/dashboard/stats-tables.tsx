@@ -1,9 +1,11 @@
 'use client';
 
 import { useMemo, useState, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp } from 'lucide-react';
+import { ChevronDown, ChevronUp, Table2 } from 'lucide-react';
 import { INFO } from '@/components/dashboard/stat-cards';
 import { Card } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
+import { PopUpButton } from '@/components/ui/popover';
 import { FloatingTip } from '@/components/ui/tooltip';
 import { isCashHand, type DashboardStats } from '@/lib/poker/stats';
 import {
@@ -16,7 +18,7 @@ import {
   type SessionRow,
 } from '@/lib/poker/tables';
 import type { HandRecord } from '@/lib/poker/types';
-import { cn, formatAmount, formatNumber } from '@/lib/utils';
+import { cn, formatAmount, formatNumber, signed, toneClass } from '@/lib/utils';
 
 const startFormat = new Intl.DateTimeFormat('fr-FR', {
   day: '2-digit',
@@ -35,10 +37,6 @@ function formatDuration(ms: number) {
   const hours = Math.floor(minutes / 60);
   return hours ? `${hours} h ${String(minutes % 60).padStart(2, '0')}` : `${minutes} min`;
 }
-
-const signed = (text: string, value: number) => (value > 0 ? `+${text}` : text);
-const toneClass = (value: number | null) =>
-  cn(value !== null && value > 0 && 'text-emerald-500', value !== null && value < 0 && 'text-red-500');
 
 interface Column<R> {
   key: string;
@@ -77,13 +75,17 @@ function StatsTable<R extends { key: string }>({ columns, rows, total, initialSo
   const sortBy = (column: Column<R>) =>
     setSort((s) => ({ key: column.key, dir: s.key === column.key ? (s.dir === 'asc' ? 'desc' : 'asc') : column.text ? 'asc' : 'desc' }));
   const cellClass = (column: Column<R>, index: number) =>
-    cn('whitespace-nowrap px-2.5 py-2', column.text ? 'text-left' : 'text-right tabular-nums', index === 0 && 'sticky left-0 z-10 bg-card');
+    cn(
+      'whitespace-nowrap px-3 py-2',
+      column.text ? 'text-left' : 'text-right tabular-nums',
+      index === 0 && 'sticky left-0 z-10 bg-card pl-5 max-md:pl-4',
+    );
 
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-sm">
+      <table className="w-full text-callout">
         <thead>
-          <tr className="border-b text-xs text-muted-foreground">
+          <tr className="border-b text-caption text-muted-foreground">
             {columns.map((c, i) => {
               const active = sort.key === c.key;
               return (
@@ -97,10 +99,13 @@ function StatsTable<R extends { key: string }>({ columns, rows, total, initialSo
                     <button
                       type="button"
                       onClick={() => sortBy(c)}
-                      className={cn('inline-flex items-center gap-1 uppercase tracking-wide hover:text-foreground', active && 'text-foreground')}
+                      className={cn(
+                        'inline-flex items-center gap-0.5 font-semibold hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/40',
+                        active && 'text-foreground',
+                      )}
                     >
                       {c.label}
-                      {active && (sort.dir === 'asc' ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />)}
+                      {active && (sort.dir === 'asc' ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />)}
                     </button>
                   </FloatingTip>
                 </th>
@@ -110,9 +115,9 @@ function StatsTable<R extends { key: string }>({ columns, rows, total, initialSo
         </thead>
         <tbody>
           {sorted.map((row) => (
-            <tr key={row.key} className="border-b border-border/60 last:border-0">
+            <tr key={row.key} className="group/row border-b last:border-0 hover:bg-fill-quaternary">
               {columns.map((c, i) => (
-                <td key={c.key} className={cellClass(c, i)}>
+                <td key={c.key} className={cn(cellClass(c, i), i === 0 && 'group-hover/row:shadow-[inset_0_0_0_100vmax_var(--fill-quaternary)]')}>
                   {c.cell(row)}
                 </td>
               ))}
@@ -121,7 +126,7 @@ function StatsTable<R extends { key: string }>({ columns, rows, total, initialSo
         </tbody>
         {total && (
           <tfoot>
-            <tr className="border-t-2 font-semibold">
+            <tr className="border-t font-semibold">
               {columns.map((c, i) => (
                 <td key={c.key} className={cellClass(c, i)}>
                   {c.cell(total)}
@@ -153,7 +158,7 @@ const resultColumns = <R extends WithStats>(): Column<R>[] => [
     cell: (r) => (
       <div className={toneClass(r.stats.net)}>
         {signed(formatAmount(r.stats.net, 'eur'), r.stats.net)}
-        <div className="text-[11px] font-normal opacity-80">{signed(formatNumber(r.stats.netBB, 1, ' bb'), r.stats.netBB)}</div>
+        <div className="text-caption font-normal opacity-80">{signed(formatNumber(r.stats.netBB, 1, ' bb'), r.stats.netBB)}</div>
       </div>
     ),
     sortValue: (r) => r.stats.net,
@@ -241,15 +246,15 @@ const STAKE_COLUMNS = groupColumns('Stake', 'Limite, blindes et taille de la tab
 
 function TableCard({ title, description, actions, children }: { title: string; description?: string; actions?: ReactNode; children: ReactNode }) {
   return (
-    <Card className="max-md:rounded-2xl">
-      <div className="flex flex-wrap items-start justify-between gap-3 p-4 pb-2">
-        <div>
-          <h2 className="font-semibold leading-none tracking-tight">{title}</h2>
-          {description && <p className="mt-1.5 text-sm text-muted-foreground">{description}</p>}
+    <Card className="overflow-hidden">
+      <div className="flex flex-wrap items-start justify-between gap-3 px-5 pb-3 pt-4 max-md:px-4">
+        <div className="min-w-0">
+          <h2 className="text-headline">{title}</h2>
+          {description && <p className="mt-0.5 text-footnote text-muted-foreground">{description}</p>}
         </div>
         {actions}
       </div>
-      <div className="px-2 pb-2">{children}</div>
+      <div className="border-t pb-1">{children}</div>
     </Card>
   );
 }
@@ -271,8 +276,12 @@ export function StatsTables({ hands, sessionGap, onSessionGapChange }: StatsTabl
 
   if (!cash.length) {
     return (
-      <Card className="p-12 text-center text-muted-foreground max-md:rounded-2xl max-md:p-8">
-        Les tableaux portent sur le cash game : aucune main de cash game pour ces filtres.
+      <Card>
+        <EmptyState
+          icon={Table2}
+          title="Aucune main de cash game"
+          description="Les tableaux portent sur le cash game : élargissez les filtres pour en inclure."
+        />
       </Card>
     );
   }
@@ -284,21 +293,15 @@ export function StatsTables({ hands, sessionGap, onSessionGapChange }: StatsTabl
         title="Sessions"
         description={`${count(sessions.rows.length, 'session')} · une pause de plus de ${sessionGap >= 60 ? `${sessionGap / 60} h` : `${sessionGap} min`} sépare deux sessions`}
         actions={
-          <label className="flex items-center gap-2 text-xs text-muted-foreground">
-            Pause entre sessions
-            <select
-              value={String(sessionGap)}
-              onChange={(e) => onSessionGapChange(Number(e.target.value))}
-              className="h-8 rounded-md border bg-background px-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-              aria-label="Pause entre deux sessions"
-            >
-              {SESSION_GAP_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <PopUpButton
+            label="Pause entre deux sessions"
+            prefix="Pause"
+            size="sm"
+            align="end"
+            value={String(sessionGap)}
+            options={SESSION_GAP_OPTIONS}
+            onChange={(v) => onSessionGapChange(Number(v))}
+          />
         }
       >
         <StatsTable columns={SESSION_COLUMNS} rows={sessions.rows} total={sessions.total} initialSort={{ key: 'start', dir: 'desc' }} />

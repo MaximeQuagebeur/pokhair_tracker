@@ -27,6 +27,8 @@ export interface CloudPage<T> {
 
 /** API exposed by electron/preload.ts. Undefined when running in a plain browser. */
 export interface PokhairApi {
+  /** `process.platform` of the desktop app ('darwin' hides the title bar behind the sidebar). */
+  platform: string;
   selectFolder(room: Room): Promise<string | null>;
   /** Lists the .txt files of `dir` and watches it as the history folder of `room`. */
   openFolder(dir: string, room: Room): Promise<HandFileInfo[]>;

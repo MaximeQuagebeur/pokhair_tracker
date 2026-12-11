@@ -6,7 +6,7 @@ function Legend({ actions }: { actions: readonly PreflopAction[] }) {
     <ul className="flex flex-col gap-1">
       {actions.map((a) => (
         <li key={a.letter} className="flex items-start gap-2">
-          <span className="mt-px inline-flex size-4 shrink-0 items-center justify-center rounded bg-muted font-mono text-[10px] font-bold">
+          <span className="mt-px inline-flex size-4 shrink-0 items-center justify-center rounded bg-fill-tertiary font-mono text-[10px] font-bold">
             {a.letter}
           </span>
           <span>

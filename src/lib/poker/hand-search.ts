@@ -1,5 +1,16 @@
 import { handClass } from './cards';
-import { lastHands, matchesRoom, type GameFilter, type RoomFilter } from './filters';
+import {
+  dateBounds,
+  DEFAULT_SCOPE,
+  lastHands,
+  matchesRoom,
+  type DateRange,
+  type FilterOption,
+  type GameFilter,
+  type RoomFilter,
+  type ScopeFilters,
+} from './filters';
+import { POSITIONS } from './positions';
 import type { EndStreet, HandRecord, Position } from './types';
 
 export type ResultFilter = 'all' | 'won' | 'lost';
@@ -7,7 +18,6 @@ export type PreflopFilter = 'all' | 'vpip' | 'pfr' | 'threeBet' | 'foldToThreeBe
 export type EndingFilter = 'all' | EndStreet;
 export type PotFilter = 'all' | 'small' | 'medium' | 'large';
 export type PlayersFilter = 'all' | 'headsUp' | 'multiway';
-export type HandDateRange = 'today' | '7d' | 'month' | 'all' | 'custom';
 export type SortKey = 'date' | 'net' | 'netBB';
 export type SortDir = 'asc' | 'desc';
 
@@ -28,7 +38,7 @@ export interface HandSearchFilters {
   startingHands: string[];
   /** Only the N most recent matching hands (0 = all). */
   lastN: number;
-  date: HandDateRange;
+  date: DateRange;
   /** `YYYY-MM-DD` (local), used when `date === 'custom'`. */
   from: string;
   to: string;
@@ -36,9 +46,10 @@ export interface HandSearchFilters {
   sortDir: SortDir;
 }
 
-export const DEFAULT_HAND_SEARCH: HandSearchFilters = {
-  game: 'all',
-  limit: 'all',
+/** Filters of the hand history only (the scope filters are shared with the dashboard). */
+export type HandOnlyFilters = Omit<HandSearchFilters, 'room' | keyof ScopeFilters>;
+
+export const DEFAULT_HAND_FILTERS: HandOnlyFilters = {
   result: 'all',
   position: 'all',
   preflop: 'all',
@@ -47,103 +58,67 @@ export const DEFAULT_HAND_SEARCH: HandSearchFilters = {
   players: 'all',
   tag: 'all',
   startingHands: [],
-  lastN: 0,
-  date: 'all',
-  from: '',
-  to: '',
   sortKey: 'date',
   sortDir: 'desc',
 };
 
-export const RESULT_OPTIONS: { value: ResultFilter; label: string }[] = [
-  { value: 'all', label: 'Tous' },
-  { value: 'won', label: 'Gagnantes' },
-  { value: 'lost', label: 'Perdantes' },
+export const DEFAULT_HAND_SEARCH: HandSearchFilters = { ...DEFAULT_SCOPE, ...DEFAULT_HAND_FILTERS };
+
+export const RESULT_OPTIONS: FilterOption<ResultFilter>[] = [
+  { value: 'all', label: 'Tous les résultats' },
+  { value: 'won', label: 'Gagnantes', short: 'Mains gagnantes' },
+  { value: 'lost', label: 'Perdantes', short: 'Mains perdantes' },
 ];
 
-export const POSITION_OPTIONS: { value: 'all' | Position; label: string }[] = [
-  { value: 'all', label: 'Tous' },
-  ...(['SB', 'BB', 'UTG', 'MP', 'HJ', 'CO', 'BTN'] as const).map((p) => ({ value: p, label: p })),
+export const POSITION_OPTIONS: FilterOption<'all' | Position>[] = [
+  { value: 'all', label: 'Toutes les positions' },
+  ...POSITIONS.map((p) => ({ value: p, label: p })),
 ];
 
-export const PREFLOP_OPTIONS: { value: PreflopFilter; label: string }[] = [
-  { value: 'all', label: 'Toutes situations' },
-  { value: 'vpip', label: 'VPIP seul (limp / call)' },
-  { value: 'pfr', label: 'Relance préflop (PFR)' },
+export const PREFLOP_OPTIONS: FilterOption<PreflopFilter>[] = [
+  { value: 'all', label: 'Toutes' },
+  { value: 'vpip', label: 'Limp / call', short: 'VPIP sans relance' },
+  { value: 'pfr', label: 'Relance (PFR)', short: 'Relance préflop' },
   { value: 'threeBet', label: '3-Bet' },
-  { value: 'foldToThreeBet', label: 'Fold face à un 3-Bet' },
-  { value: 'steal', label: 'Vol de blinds (Steal)' },
+  { value: 'foldToThreeBet', label: 'Fold au 3-Bet', short: 'Fold face au 3-Bet' },
+  { value: 'steal', label: 'Steal', short: 'Vol de blinds' },
   { value: 'allIn', label: 'All-in' },
 ];
 
-export const ENDING_OPTIONS: { value: EndingFilter; label: string }[] = [
-  { value: 'all', label: 'Toutes fins' },
-  { value: 'showdown', label: 'Abattage (Showdown)' },
-  { value: 'preflop', label: 'Terminée préflop' },
-  { value: 'flop', label: 'Terminée au flop' },
-  { value: 'turn', label: 'Terminée à la turn' },
-  { value: 'river', label: 'Terminée à la river' },
+export const ENDING_OPTIONS: FilterOption<EndingFilter>[] = [
+  { value: 'all', label: 'Toutes' },
+  { value: 'preflop', label: 'Préflop', short: 'Finies préflop' },
+  { value: 'flop', label: 'Flop', short: 'Finies au flop' },
+  { value: 'turn', label: 'Turn', short: 'Finies à la turn' },
+  { value: 'river', label: 'River', short: 'Finies à la river' },
+  { value: 'showdown', label: 'Abattage', short: 'Abattage' },
 ];
 
-export const POT_OPTIONS: { value: PotFilter; label: string }[] = [
-  { value: 'all', label: 'Tous pots' },
-  { value: 'small', label: 'Petits (< 10 bb)' },
-  { value: 'medium', label: 'Moyens (10-50 bb)' },
-  { value: 'large', label: 'Gros (> 50 bb)' },
+export const POT_OPTIONS: FilterOption<PotFilter>[] = [
+  { value: 'all', label: 'Tous' },
+  { value: 'small', label: '< 10 bb', short: 'Petits pots' },
+  { value: 'medium', label: '10 – 50 bb', short: 'Pots moyens' },
+  { value: 'large', label: '> 50 bb', short: 'Gros pots' },
 ];
 
-export const PLAYERS_OPTIONS: { value: PlayersFilter; label: string }[] = [
-  { value: 'all', label: 'Tous coups' },
-  { value: 'headsUp', label: 'Heads-up (2)' },
-  { value: 'multiway', label: 'Multiway (3+)' },
+export const PLAYERS_OPTIONS: FilterOption<PlayersFilter>[] = [
+  { value: 'all', label: 'Tous' },
+  { value: 'headsUp', label: 'Heads-up' },
+  { value: 'multiway', label: 'Multiway', short: 'Multiway (3+)' },
 ];
 
-export const HAND_DATE_OPTIONS: { value: HandDateRange; label: string }[] = [
-  { value: 'today', label: "Aujourd'hui" },
-  { value: '7d', label: '7 jours' },
-  { value: 'month', label: 'Ce mois' },
-  { value: 'all', label: 'Tout' },
-  { value: 'custom', label: 'Personnalisé' },
-];
-
-export const SORT_OPTIONS: { value: `${SortKey}-${SortDir}`; label: string }[] = [
+export const SORT_OPTIONS: FilterOption<`${SortKey}-${SortDir}`>[] = [
   { value: 'date-desc', label: 'Plus récentes' },
   { value: 'date-asc', label: 'Plus anciennes' },
-  { value: 'net-desc', label: 'Gain net € ↓' },
-  { value: 'net-asc', label: 'Gain net € ↑' },
-  { value: 'netBB-desc', label: 'Gain net bb ↓' },
-  { value: 'netBB-asc', label: 'Gain net bb ↑' },
+  { value: 'net-desc', label: 'Plus gros gains (€)' },
+  { value: 'net-asc', label: 'Plus grosses pertes (€)' },
+  { value: 'netBB-desc', label: 'Plus gros gains (bb)' },
+  { value: 'netBB-asc', label: 'Plus grosses pertes (bb)' },
 ];
 
 const toBB = (h: HandRecord, value: number) => (h.bigBlind > 0 ? value / h.bigBlind : 0);
 export const netBB = (h: HandRecord) => toBB(h, h.net);
 export const potBB = (h: HandRecord) => toBB(h, h.pot);
-
-/** [start, end) in epoch ms, local timezone. */
-function dateBounds(f: HandSearchFilters, now: Date): [number, number] {
-  const y = now.getFullYear();
-  const m = now.getMonth();
-  const d = now.getDate();
-  const parseDay = (s: string, offset = 0) => {
-    const [yy, mm, dd] = s.split('-').map(Number);
-    return yy ? new Date(yy, mm - 1, dd + offset).getTime() : NaN;
-  };
-  switch (f.date) {
-    case 'today':
-      return [new Date(y, m, d).getTime(), Infinity];
-    case '7d':
-      return [new Date(y, m, d - 6).getTime(), Infinity];
-    case 'month':
-      return [new Date(y, m, 1).getTime(), Infinity];
-    case 'custom': {
-      const start = parseDay(f.from);
-      const end = parseDay(f.to, 1);
-      return [Number.isNaN(start) ? -Infinity : start, Number.isNaN(end) ? Infinity : end];
-    }
-    default:
-      return [-Infinity, Infinity];
-  }
-}
 
 function matchesPreflop(h: HandRecord, filter: PreflopFilter): boolean {
   switch (filter) {
@@ -197,7 +172,7 @@ export function searchHands(
   f: HandSearchFilters,
   { now = new Date(), tagsByHand, keepId }: SearchContext = {},
 ): HandRecord[] {
-  const [start, end] = dateBounds(f, now);
+  const [start, end] = dateBounds(f.date, now, f.from, f.to);
   const range = f.startingHands.length ? new Set(f.startingHands) : null;
   const matching = hands.filter(
     (h) =>

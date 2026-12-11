@@ -1,17 +1,17 @@
-import { BookUser, Crosshair, LayoutDashboard, PlayCircle, SearchCheck, Settings, type LucideIcon } from 'lucide-react';
+import { BookUser, ChartLine, Crosshair, ListVideo, SearchCheck, Settings, type LucideIcon } from 'lucide-react';
 
 export interface AppModule {
   href: string;
   label: string;
   icon: LucideIcon;
-  /** `false` = shown as a disabled "coming soon" entry in the sidebar. */
+  /** `false` = listed under "Bientôt" in the sidebar, not clickable. */
   enabled: boolean;
 }
 
 /** Register new modules here: the sidebar is generated from this list. */
 export const MODULES: AppModule[] = [
-  { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, enabled: true },
-  { href: '/hands', label: 'Mains & Replayer', icon: PlayCircle, enabled: true },
+  { href: '/dashboard', label: 'Statistiques', icon: ChartLine, enabled: true },
+  { href: '/hands', label: 'Mains', icon: ListVideo, enabled: true },
   { href: '/players', label: 'Répertoire', icon: BookUser, enabled: true },
   { href: '/leakfinder', label: 'Leakfinder', icon: SearchCheck, enabled: false },
   { href: '/hud', label: 'HUD', icon: Crosshair, enabled: false },

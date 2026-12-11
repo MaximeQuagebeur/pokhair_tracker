@@ -14,7 +14,7 @@ export const useRoomStore = create<RoomState>()(
       room: 'all',
       setRoom: (room) => set({ room }),
     }),
-    // Rehydrated on mount by RoomSelect to keep the static pre-render and the first client render identical.
+    // Rehydrated on mount by StoreHydration to keep the static pre-render and the first client render identical.
     { name: 'pokhair-room', skipHydration: true },
   ),
 );

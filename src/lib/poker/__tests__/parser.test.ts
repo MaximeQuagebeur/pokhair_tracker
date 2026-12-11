@@ -207,6 +207,17 @@ describe('game types and limits', () => {
     expect(filterHands(all, { date: 'all', game: 'all', limit: 'NL2' })).toEqual([cash]);
     expect(filterHands(all, { date: 'today', game: 'all', limit: 'all' }, new Date(2026, 9, 1, 23))).toHaveLength(2);
   });
+
+  it('filters by the last 7 days and by a custom range', () => {
+    const at = (iso: string) => ({ ...cash, id: iso, timestamp: new Date(iso).getTime() });
+    const hands = [at('2026-09-20T12:00'), at('2026-09-26T09:00'), at('2026-10-01T22:00')];
+    const now = new Date(2026, 9, 1, 23);
+    const ids = (filters: Omit<HandFilters, 'game' | 'limit'>) =>
+      filterHands(hands, { game: 'all', limit: 'all', ...filters }, now).map((h) => h.id);
+    expect(ids({ date: '7d' })).toEqual(['2026-09-26T09:00', '2026-10-01T22:00']);
+    expect(ids({ date: 'custom', from: '2026-09-20', to: '2026-09-26' })).toEqual(['2026-09-20T12:00', '2026-09-26T09:00']);
+    expect(ids({ date: 'custom', from: '2026-09-21', to: '' })).toEqual(['2026-09-26T09:00', '2026-10-01T22:00']);
+  });
 });
 
 const MONSTER_STACK = `Winamax Poker - Tournament "Monster Stack" buyIn: 0.22€ + 0.03€ level: 8 - HandId: #5042601985610612742-80-1790323902 - Holdem no limit (400/1750/3500) - 2026/09/25 08:11:42 UTC

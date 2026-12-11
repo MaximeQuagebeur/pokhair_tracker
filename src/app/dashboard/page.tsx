@@ -4,28 +4,22 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Info, Play, Settings } from 'lucide-react';
+import { ChartLine, Info, Play, SearchX, Settings, X } from 'lucide-react';
 import { ChartReplayer } from '@/components/dashboard/chart-replayer';
-import { FiltersBar } from '@/components/dashboard/filters-bar';
 import { PerformanceChart } from '@/components/dashboard/performance-chart';
 import { StatCards, type StatsMode } from '@/components/dashboard/stat-cards';
 import { StatsTables } from '@/components/dashboard/stats-tables';
-import { RoomSelect } from '@/components/layout/room-select';
+import { useScopeFilters } from '@/components/filters/scope-filters';
+import { RoomSelect, ROOM_LABELS } from '@/components/layout/room-select';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { FilterField, FilterPanel, mobileSelectClass } from '@/components/ui/filter-panel';
-import { LastHandsInput } from '@/components/ui/last-hands-input';
+import { EmptyState } from '@/components/ui/empty-state';
+import { FilterBar } from '@/components/ui/filters';
+import { PageHeader } from '@/components/ui/page-header';
 import { Segmented } from '@/components/ui/segmented';
 import { MOBILE_QUERY, useIsMobile } from '@/hooks/use-is-mobile';
 import { db } from '@/lib/db';
-import {
-  availableLimits,
-  DATE_OPTIONS,
-  filterHands,
-  filterTournaments,
-  GAME_OPTIONS,
-  ROOM_OPTIONS,
-} from '@/lib/poker/filters';
+import { availableLimits, filterHands, filterTournaments } from '@/lib/poker/filters';
 import {
   buildCurves,
   buildTournamentCurve,
@@ -37,6 +31,7 @@ import {
 import { useDashboardStore, type DashboardTab } from '@/stores/useDashboardStore';
 import { useHandFilterStore } from '@/stores/useHandFilterStore';
 import { useRoomStore } from '@/stores/useRoomStore';
+import { useScopeStore } from '@/stores/useScopeStore';
 
 const UNIT_OPTIONS = [
   { value: 'eur', label: '€' },
@@ -48,13 +43,10 @@ const TAB_OPTIONS: readonly { value: DashboardTab; label: string }[] = [
   { value: 'tables', label: 'Tableaux' },
 ];
 
-const pointDate = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
+const pointDate = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
 
 export default function DashboardPage() {
-  const { unit, setUnit, filters, setFilters, axis, setAxis, tab, setTab, sessionGap, setSessionGap } = useDashboardStore();
-  useEffect(() => {
-    useDashboardStore.persist.rehydrate();
-  }, []);
+  const { unit, setUnit, axis, setAxis, tab, setTab, sessionGap, setSessionGap } = useDashboardStore();
   const router = useRouter();
   const isMobile = useIsMobile();
   const replayHands = useHandFilterStore((s) => s.replayHands);
@@ -70,24 +62,19 @@ export default function DashboardPage() {
   );
   const allTournaments = useMemo(() => tournaments ?? [], [tournaments]);
   const room = useRoomStore((s) => s.room);
-  const limits = useMemo(
-    () => availableLimits(sorted, allTournaments, filters.game, room),
-    [sorted, allTournaments, filters.game, room],
-  );
-  const limit = limits.includes(filters.limit) ? filters.limit : 'all';
-  const lastN = filters.lastN ?? 0;
-  const filtered = useMemo(
-    () => filterHands(sorted, { date: filters.date, game: filters.game, limit, lastN, room }),
-    [sorted, filters.date, filters.game, limit, lastN, room],
-  );
+  const game = useScopeStore((s) => s.scope.game);
+  const limits = useMemo(() => availableLimits(sorted, allTournaments, game, room), [sorted, allTournaments, game, room]);
+  const { scope, limit, filters, resetScope } = useScopeFilters(limits);
+  const lastN = scope.lastN;
+  const filtered = useMemo(() => filterHands(sorted, { ...scope, limit, room }), [sorted, scope, limit, room]);
   // With "last N hands", tournaments are limited to the time window of those hands.
   const since = lastN > 0 && filtered.length >= lastN ? filtered[0].timestamp : -Infinity;
   const filteredTournaments = useMemo(
-    () => filterTournaments(allTournaments, { date: filters.date, game: filters.game, limit, room }, undefined, since),
-    [allTournaments, filters.date, filters.game, limit, room, since],
+    () => filterTournaments(allTournaments, { ...scope, limit, room }, undefined, since),
+    [allTournaments, scope, limit, room, since],
   );
 
-  const mode: StatsMode = filters.game === 'cash' ? 'cash' : filters.game === 'all' ? 'all' : 'tournament';
+  const mode: StatsMode = scope.game === 'cash' ? 'cash' : scope.game === 'all' ? 'all' : 'tournament';
   // Tournament profit only exists in € (chip counts are not money).
   const effectiveUnit: Unit = mode === 'tournament' ? 'eur' : unit;
   const stats = useMemo(() => computeStats(filtered, filteredTournaments), [filtered, filteredTournaments]);
@@ -132,113 +119,55 @@ export default function DashboardPage() {
   };
   useEffect(() => setPicked(null), [curves]);
 
-  const summary = [
-    DATE_OPTIONS.find((o) => o.value === filters.date)?.label,
-    GAME_OPTIONS.find((o) => o.value === filters.game)?.label,
-    limit === 'all' ? 'Toutes limites' : limit,
-    lastN > 0 && `${lastN.toLocaleString('fr-FR')} dernières mains`,
-    showChart && mode !== 'tournament' && (unit === 'eur' ? '€' : 'BB'),
-  ]
-    .filter(Boolean)
-    .join(' · ');
-  const activeCount = [filters.date !== 'all', filters.game !== 'all', limit !== 'all', lastN > 0].filter(Boolean).length;
+  const viewSwitch = (fill?: boolean) => (
+    <Segmented aria-label="Vue" fill={fill} value={tab} options={TAB_OPTIONS} onChange={setTab} />
+  );
 
   return (
     <div className="flex flex-col gap-5 max-md:gap-4">
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-semibold tracking-tight max-md:text-[28px] max-md:font-bold">Statistiques</h1>
-          <p className="text-sm text-muted-foreground max-md:hidden">
-            {room === 'all' ? 'Winamax · Betclic' : ROOM_OPTIONS.find((o) => o.value === room)?.label}
-          </p>
-        </div>
-        <RoomSelect variant="pill" className="shrink-0 md:hidden" />
-        {!isEmpty && (
-          <div className="flex items-center gap-3 max-md:hidden">
-            <Segmented value={tab} options={TAB_OPTIONS} onChange={setTab} />
-            {showChart && (
-              <>
-                <Segmented value={axis} options={axisOptions} onChange={setAxis} />
-                {mode !== 'tournament' && <Segmented value={unit} options={UNIT_OPTIONS} onChange={setUnit} />}
-              </>
-            )}
-          </div>
-        )}
-      </div>
+      <PageHeader
+        title="Statistiques"
+        subtitle={ROOM_LABELS[room]}
+        actions={
+          <>
+            <RoomSelect variant="pill" className="md:hidden" />
+            {!isEmpty && <div className="max-md:hidden">{viewSwitch()}</div>}
+          </>
+        }
+      >
+        {!isEmpty && <div className="md:hidden">{viewSwitch(true)}</div>}
+      </PageHeader>
 
       {isEmpty ? (
-        <Card className="flex flex-col items-center gap-4 p-12 text-center max-md:rounded-2xl max-md:p-8">
-          <p className="text-muted-foreground">
-            Aucune main importée. Sélectionnez votre dossier d&apos;historique Winamax ou Betclic dans les réglages pour commencer.
-          </p>
-          <Link href="/settings" className={buttonVariants()}>
-            <Settings />
-            Ouvrir les réglages
-          </Link>
+        <Card>
+          <EmptyState
+            icon={ChartLine}
+            title="Aucune main importée"
+            description="Choisissez votre dossier d'historique Winamax ou Betclic dans les réglages pour voir vos statistiques."
+          >
+            <Link href="/settings" className={buttonVariants({ variant: 'prominent' })}>
+              <Settings />
+              Ouvrir les réglages
+            </Link>
+          </EmptyState>
         </Card>
       ) : (
         <>
-          <div className="md:hidden">
-            <Segmented fill value={tab} options={TAB_OPTIONS} onChange={setTab} />
-          </div>
-          <div className="max-md:hidden">
-            <FiltersBar filters={{ ...filters, limit }} limits={limits} onChange={setFilters} />
-          </div>
-          <FilterPanel className="md:hidden" summary={summary} activeCount={activeCount}>
-            <FilterField label="Période">
-              <Segmented fill value={filters.date} options={DATE_OPTIONS} onChange={(date) => setFilters({ ...filters, date })} />
-            </FilterField>
-            <FilterField label="Jeu">
-              <Segmented
-                fill
-                value={filters.game}
-                options={GAME_OPTIONS}
-                onChange={(game) => setFilters({ ...filters, game, limit: 'all' })}
-              />
-            </FilterField>
-            <FilterField label="Limite">
-              <select
-                value={limit}
-                onChange={(e) => setFilters({ ...filters, limit: e.target.value })}
-                className={mobileSelectClass}
-                aria-label="Limite"
-              >
-                <option value="all">Toutes les limites</option>
-                {limits.map((l) => (
-                  <option key={l} value={l}>
-                    {l}
-                  </option>
-                ))}
-              </select>
-            </FilterField>
-            <FilterField label="Dernières mains">
-              <LastHandsInput
-                className={mobileSelectClass}
-                value={lastN}
-                onChange={(n) => setFilters({ ...filters, lastN: n })}
-              />
-            </FilterField>
-            {showChart && (
-              <div className="grid grid-cols-2 gap-3">
-                <FilterField label="Axe du graphique">
-                  <Segmented fill value={axis} options={axisOptions} onChange={setAxis} />
-                </FilterField>
-                {mode !== 'tournament' && (
-                  <FilterField label="Unité">
-                    <Segmented fill value={unit} options={UNIT_OPTIONS} onChange={setUnit} />
-                  </FilterField>
-                )}
-              </div>
-            )}
-          </FilterPanel>
+          <FilterBar filters={filters} onReset={resetScope} />
           {showChart && tournamentsHiddenInBB && (
-            <p className="flex items-center gap-2 text-xs text-muted-foreground">
-              <Info className="size-3.5" />
+            <p className="-mt-1 flex items-center gap-2 text-footnote text-muted-foreground">
+              <Info className="size-3.5 shrink-0" />
               En BB, seuls les résultats cash sont affichés : les tournois et Expresso sont comptés en €.
             </p>
           )}
-          {filtered.length === 0 && filteredTournaments.length === 0 ? (
-            <Card className="p-12 text-center text-muted-foreground max-md:rounded-2xl max-md:p-8">Aucune main pour ces filtres.</Card>
+          {hands && filtered.length === 0 && filteredTournaments.length === 0 ? (
+            <Card>
+              <EmptyState icon={SearchX} title="Aucun résultat" description="Aucune main ne correspond à ces filtres.">
+                <Button variant="tinted" onClick={resetScope}>
+                  Réinitialiser les filtres
+                </Button>
+              </EmptyState>
+            </Card>
           ) : showChart ? (
             <>
               <StatCards stats={stats} unit={effectiveUnit} mode={mode} />
@@ -252,24 +181,37 @@ export default function DashboardPage() {
                 series={mode === 'tournament' ? ['net'] : undefined}
                 onHandClick={onHandClick}
                 selectedX={picked?.x}
+                controls={
+                  <>
+                    <Segmented aria-label="Axe horizontal" size="sm" value={axis} options={axisOptions} onChange={setAxis} />
+                    {mode !== 'tournament' && (
+                      <Segmented aria-label="Unité" size="sm" value={unit} options={UNIT_OPTIONS} onChange={setUnit} />
+                    )}
+                  </>
+                }
               />
-              {picked && (
-                <Card className="flex items-center gap-3 p-3 md:hidden max-md:rounded-2xl">
-                  <div className="min-w-0 flex-1">
-                    <div className="text-sm font-semibold">Main #{picked.x.toLocaleString('fr-FR')}</div>
-                    <div className="text-xs text-muted-foreground">{pointDate.format(picked.time)}</div>
-                  </div>
-                  <Button size="sm" className="h-9 rounded-full px-4" onClick={replayPicked}>
-                    <Play />
-                    Rejouer
-                  </Button>
-                </Card>
-              )}
             </>
           ) : (
             <StatsTables hands={filtered} sessionGap={sessionGap} onSessionGapChange={setSessionGap} />
           )}
         </>
+      )}
+
+      {/* Phones: the point picked on the chart, floating over the tab bar like an accessory. */}
+      {picked && (
+        <div className="fixed inset-x-4 bottom-[calc(env(safe-area-inset-bottom)+5.25rem)] z-30 flex animate-pop-in items-center gap-3 rounded-full py-2 pl-5 pr-2 glass md:hidden">
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-subheadline font-semibold">Main n° {picked.x.toLocaleString('fr-FR')}</div>
+            <div className="truncate text-caption text-muted-foreground">{pointDate.format(picked.time)}</div>
+          </div>
+          <Button variant="prominent" onClick={replayPicked}>
+            <Play className="fill-current" />
+            Rejouer
+          </Button>
+          <Button variant="ghost" size="icon" onClick={() => setPicked(null)} aria-label="Annuler">
+            <X />
+          </Button>
+        </div>
       )}
       {replayId && isMobile === false && (
         <ChartReplayer hands={filtered} handId={replayId} onSelect={setReplayId} onClose={() => setReplayId(null)} />

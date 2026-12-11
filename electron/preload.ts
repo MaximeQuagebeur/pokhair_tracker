@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 
 contextBridge.exposeInMainWorld('pokhair', {
+  platform: process.platform,
   selectFolder: (room: string): Promise<string | null> => ipcRenderer.invoke('folder:select', room),
   openFolder: (dir: string, room: string) => ipcRenderer.invoke('folder:open', dir, room),
   readFile: (filePath: string): Promise<string> => ipcRenderer.invoke('file:read', filePath),

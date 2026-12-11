@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, net, protocol, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, net, protocol, shell } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -176,8 +176,13 @@ function createWindow() {
     height: 900,
     minWidth: 1024,
     minHeight: 640,
-    backgroundColor: '#09090b',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#000000' : '#f2f2f7',
     title: 'Pok\'Hair Tracker',
+    // macOS: no title bar, the traffic lights sit in the sidebar (Finder, Notes…). The page flags this window
+    // through `window.pokhair.platform` to keep their room free and make its top edge draggable.
+    ...(process.platform === 'darwin'
+      ? { titleBarStyle: 'hidden' as const, trafficLightPosition: { x: 22, y: 26 } }
+      : {}),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,

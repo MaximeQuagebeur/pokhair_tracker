@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState, type FormEvent } from 'react';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { Check, Pencil, Plus, Trash2 } from 'lucide-react';
 import { TAG_ICON_COMPONENTS, TagPill } from '@/components/players/tag-pill';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
@@ -21,7 +21,7 @@ import { deleteHandTag, deletePlayerTag, saveHandTag, savePlayerTag } from '@/li
 import { cn } from '@/lib/utils';
 
 const COLOR_IDS = Object.keys(TAG_COLORS) as TagColor[];
-const labelClass = 'text-[11px] font-medium uppercase tracking-wider text-muted-foreground';
+const labelClass = 'text-footnote font-semibold text-muted-foreground';
 
 type TagInput = Pick<PlayerTag, 'name' | 'color' | 'icon'> & { id?: string };
 
@@ -92,7 +92,7 @@ function TagForm({ kind, tag, onSaved, onCancel }: TagFormProps) {
           maxLength={TAG_NAME_MAX_LENGTH}
           onChange={(e) => setName(e.target.value)}
           placeholder={kind.placeholder}
-          className="h-11 rounded-xl border bg-background px-3 text-base focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring md:h-9 md:rounded-md md:text-sm"
+          className="h-11 rounded-xl bg-fill-quaternary px-3.5 text-body text-foreground placeholder:text-muted-foreground focus:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/40 md:h-9 md:rounded-lg"
         />
       </label>
       <fieldset className="flex flex-col gap-2">
@@ -107,11 +107,13 @@ function TagForm({ kind, tag, onSaved, onCancel }: TagFormProps) {
               aria-pressed={color === id}
               onClick={() => setColor(id)}
               className={cn(
-                'size-8 rounded-full ring-offset-2 ring-offset-card transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                color === id ? 'ring-2 ring-foreground' : 'hover:scale-110',
+                'flex size-8 items-center justify-center rounded-full ring-offset-2 ring-offset-elevated transition-transform focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/40',
+                color === id ? 'ring-2 ring-foreground/70' : 'hover:scale-110',
               )}
-              style={{ backgroundColor: TAG_COLORS[id].bg }}
-            />
+              style={{ backgroundColor: TAG_COLORS[id].bg, color: TAG_COLORS[id].fg }}
+            >
+              {color === id && <Check className="size-4" strokeWidth={3} />}
+            </button>
           ))}
         </div>
       </fieldset>
@@ -130,8 +132,8 @@ function TagForm({ kind, tag, onSaved, onCancel }: TagFormProps) {
                 aria-pressed={active}
                 onClick={() => setIcon(id)}
                 className={cn(
-                  'flex size-10 items-center justify-center rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                  active ? 'border-transparent' : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+                  'flex size-10 items-center justify-center rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/40',
+                  active ? '' : 'bg-fill-quaternary text-muted-foreground hover:bg-fill-tertiary hover:text-foreground',
                 )}
                 style={active ? { backgroundColor: selected.bg, color: selected.fg } : undefined}
               >
@@ -141,15 +143,15 @@ function TagForm({ kind, tag, onSaved, onCancel }: TagFormProps) {
           })}
         </div>
       </fieldset>
-      <div className="flex items-center gap-3 rounded-lg border bg-muted/40 px-3 py-2.5">
-        <span className="text-xs text-muted-foreground">Aperçu</span>
+      <div className="flex items-center gap-3 rounded-xl bg-fill-quaternary px-3.5 py-3">
+        <span className="text-footnote text-muted-foreground">Aperçu</span>
         <TagPill tag={{ name: trimmed || 'Nom du tag', color, icon }} size="md" />
       </div>
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="ghost" onClick={onCancel}>
+      <div className="flex justify-end gap-2 max-md:grid max-md:grid-cols-2">
+        <Button type="button" variant="gray" onClick={onCancel}>
           Annuler
         </Button>
-        <Button type="submit" disabled={!trimmed || saving}>
+        <Button type="submit" variant="prominent" disabled={!trimmed || saving}>
           {tag ? 'Enregistrer' : 'Créer le tag'}
         </Button>
       </div>
@@ -206,19 +208,26 @@ function TagList({ kind, tags, usage, onEdit }: TagListProps) {
   return (
     <>
       {tags.length ? (
-        <ul className="flex flex-col divide-y">
+        <ul className="overflow-hidden rounded-xl bg-fill-quaternary">
           {tags.map((t) => {
             const count = usage.get(t.id) ?? 0;
             return (
-              <li key={t.id} className="flex items-center gap-2 py-2">
+              <li key={t.id} className="flex items-center gap-1 border-b py-1.5 pl-3.5 pr-1.5 last:border-0">
                 <TagPill tag={t} size="md" />
-                <span className="flex-1 text-right text-xs tabular-nums text-muted-foreground">
+                <span className="flex-1 pr-2 text-right text-footnote tabular-nums text-muted-foreground">
                   {count} {noun(count)}
                 </span>
-                <Button variant="ghost" size="icon" onClick={() => onEdit(t)} aria-label={`Modifier ${t.name}`}>
+                <Button variant="ghost" size="icon" onClick={() => onEdit(t)} aria-label={`Modifier ${t.name}`} title="Modifier">
                   <Pencil />
                 </Button>
-                <Button variant="ghost" size="icon" onClick={() => remove(t)} aria-label={`Supprimer ${t.name}`}>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => remove(t)}
+                  aria-label={`Supprimer ${t.name}`}
+                  title="Supprimer"
+                  className="hover:bg-negative/10 hover:text-negative"
+                >
                   <Trash2 />
                 </Button>
               </li>
@@ -226,9 +235,9 @@ function TagList({ kind, tags, usage, onEdit }: TagListProps) {
           })}
         </ul>
       ) : (
-        <p className="text-sm text-muted-foreground">{kind.empty}</p>
+        <p className="text-subheadline text-muted-foreground">{kind.empty}</p>
       )}
-      <Button className="mt-4 w-full" onClick={() => onEdit('new')}>
+      <Button variant="tinted" className="mt-4 w-full" onClick={() => onEdit('new')}>
         <Plus />
         Nouveau tag
       </Button>

@@ -77,7 +77,7 @@ export function PlayerAvatar({
       className={cn(
         'flex shrink-0 items-center justify-center rounded-full font-semibold uppercase',
         AVATAR_SIZES[size],
-        !color && 'bg-secondary text-muted-foreground',
+        !color && 'bg-fill-tertiary text-muted-foreground',
       )}
       style={color ? { backgroundColor: color.bg, color: color.fg } : undefined}
     >

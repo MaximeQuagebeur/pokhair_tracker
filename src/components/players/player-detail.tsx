@@ -1,10 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ChevronLeft, ChevronRight, Plus, Settings2, Shuffle } from 'lucide-react';
+import { Check, ListVideo, LoaderCircle, Plus, Shuffle } from 'lucide-react';
 import { HandTable } from '@/components/hands/HandTable';
 import { PokerTableReplayer } from '@/components/hands/PokerTableReplayer';
 import { ROOM_LABELS } from '@/components/layout/room-select';
@@ -12,16 +11,18 @@ import { TagEditorDialog, TagManagerDialog } from '@/components/players/tag-dial
 import { PlayerAvatar, TagPill } from '@/components/players/tag-pill';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
+import { PageHeader } from '@/components/ui/page-header';
+import { Pagination } from '@/components/ui/pagination';
 import { Segmented } from '@/components/ui/segmented';
 import { InfoTip } from '@/components/ui/tooltip';
 import { MOBILE_QUERY, useIsMobile } from '@/hooks/use-is-mobile';
 import { usePlayerTags } from '@/hooks/use-player-annotations';
 import { NOTE_MAX_LENGTH, type PlayerNote } from '@/lib/annotations';
 import { db, savePlayerNote } from '@/lib/db';
-import { GAME_OPTIONS } from '@/lib/poker/filters';
 import { playerHands, playerKey, playerStats, summarizePlayer, type PlayerStats, type Ratio } from '@/lib/poker/players';
 import type { HandRecord, Room } from '@/lib/poker/types';
-import { cn, formatAmount, formatNumber } from '@/lib/utils';
+import { cn, formatAmount, formatNumber, toneClass } from '@/lib/utils';
 import { useHandFilterStore } from '@/stores/useHandFilterStore';
 import { usePlayersStore } from '@/stores/usePlayersStore';
 
@@ -51,34 +52,30 @@ const HAND_SCOPES = [
   { value: 'shown', label: 'Cartes montrées' },
 ] as const;
 
+const GAME_SEGMENTS = [
+  { value: 'all', label: 'Tous' },
+  { value: 'cash', label: 'Cash' },
+  { value: 'tournament', label: 'Tournoi' },
+  { value: 'expresso', label: 'Expresso' },
+] as const;
+
 interface StatTileProps {
   label: string;
   value: string;
   hint?: string;
   info: string;
   tone?: number | null;
-  /** Position in the 7-column desktop grid: keeps the info bubble inside the page. */
-  index: number;
 }
 
-function StatTile({ label, value, hint, info, tone, index }: StatTileProps) {
-  const column = index % 7;
+function StatTile({ label, value, hint, info, tone }: StatTileProps) {
   return (
-    <div className="flex min-w-0 flex-col justify-center rounded-lg border bg-card px-3 py-2.5 shadow-sm max-md:rounded-xl">
-      <span className="flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+    <div className="flex min-w-0 flex-col justify-center gap-0.5 bg-card px-4 py-3 max-md:px-3">
+      <span className="flex items-center gap-1 text-footnote font-medium text-muted-foreground">
         {label}
-        <InfoTip content={info} align={column === 0 ? 'start' : column === 6 ? 'end' : 'center'} />
+        <InfoTip content={info} />
       </span>
-      <span
-        className={cn(
-          'text-lg font-semibold tabular-nums',
-          tone != null && tone > 0 && 'text-emerald-600 dark:text-emerald-400',
-          tone != null && tone < 0 && 'text-red-600 dark:text-red-400',
-        )}
-      >
-        {value}
-      </span>
-      <span className="text-[11px] tabular-nums text-muted-foreground/80">{hint ?? '\u00a0'}</span>
+      <span className={cn('text-title-3 tabular-nums', tone != null && toneClass(tone))}>{value}</span>
+      <span className="truncate text-caption tabular-nums text-tertiary">{hint ?? '\u00a0'}</span>
     </div>
   );
 }
@@ -120,9 +117,10 @@ function NoteEditor({ room, name, note }: { room: Room; name: string; note: Play
         onBlur={flush}
         placeholder="Style de jeu, sizings, tells, spots à exploiter…"
         aria-label={`Note sur ${name}`}
-        className="min-h-36 w-full flex-1 resize-y rounded-md border bg-background px-3 py-2 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:rounded-xl max-md:text-base"
+        className="min-h-36 w-full flex-1 resize-y rounded-xl bg-fill-quaternary px-3.5 py-2.5 text-body leading-relaxed text-foreground placeholder:text-muted-foreground focus:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/40"
       />
-      <p className="text-xs text-muted-foreground">
+      <p className="flex items-center gap-1.5 text-footnote text-muted-foreground">
+        {!saving && note?.note && <Check className="size-3.5 text-positive" />}
         {saving
           ? 'Enregistrement…'
           : note?.note
@@ -189,88 +187,79 @@ export function PlayerDetail({ room, name, hands }: { room: Room; name: string; 
 
   return (
     <div className="flex flex-col gap-5 max-md:gap-4">
-      <Link
-        href="/players/"
-        className="inline-flex w-fit items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
-      >
-        <ChevronLeft className="size-4" />
-        Répertoire
-      </Link>
+      <PageHeader
+        title={name}
+        back={{ href: '/players/', label: 'Répertoire' }}
+        subtitle={
+          <span className="flex min-w-0 items-center gap-2">
+            {tag && <TagPill tag={tag} />}
+            <span className="truncate">
+              {ROOM_LABELS[room]}
+              {hands && ` · ${summary.hands.toLocaleString('fr-FR')} main${summary.hands > 1 ? 's' : ''} ensemble`}
+              {seen && <span className="max-md:hidden">{` · croisé ${seen}`}</span>}
+            </span>
+          </span>
+        }
+        actions={<PlayerAvatar name={name} tag={tag} size="md" />}
+      />
 
-      <Card className="flex items-center gap-4 p-5 max-md:rounded-2xl max-md:p-4">
-        <PlayerAvatar name={name} tag={tag} size="lg" />
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <h1 className="min-w-0 truncate text-2xl font-semibold tracking-tight">{name}</h1>
-            {tag && <TagPill tag={tag} size="md" />}
-          </div>
-          <p className="text-sm text-muted-foreground">
-            {ROOM_LABELS[room]}
-            {hands && ` · ${summary.hands.toLocaleString('fr-FR')} main${summary.hands > 1 ? 's' : ''} ensemble`}
-            {seen && <span className="max-md:hidden">{` · croisé ${seen}`}</span>}
-          </p>
+      <section className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-title-3">Statistiques</h2>
+          <Segmented aria-label="Jeu" fill={isMobile === true} value={game} options={GAME_SEGMENTS} onChange={setGame} />
         </div>
-      </Card>
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold tracking-tight">Statistiques</h2>
-        <div className="max-md:w-full">
-          <Segmented fill={isMobile === true} value={game} options={GAME_OPTIONS} onChange={setGame} />
-        </div>
-      </div>
-      <div className="grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-7">
-        {RATIO_TILES.map((t, i) => (
+        <Card className="grid grid-cols-3 gap-px overflow-hidden bg-separator sm:grid-cols-5 lg:grid-cols-7">
+          {RATIO_TILES.map((t) => (
+            <StatTile
+              key={t.key}
+              label={t.label}
+              value={pct(stats[t.key])}
+              hint={stats[t.key].total ? `${stats[t.key].count} / ${stats[t.key].total}` : undefined}
+              info={t.info}
+            />
+          ))}
           <StatTile
-            key={t.key}
-            index={i}
-            label={t.label}
-            value={pct(stats[t.key])}
-            hint={stats[t.key].total ? `${stats[t.key].count} / ${stats[t.key].total}` : undefined}
-            info={t.info}
+            label="AF"
+            value={formatNumber(stats.af, 2)}
+            hint={summary.postflopCalls || summary.postflopAggression ? `${summary.postflopAggression} / ${summary.postflopCalls}` : undefined}
+            info="Aggression Factor : (mises + relances) / calls après le flop. Au-dessus de 2 = agressif, en dessous de 1 = passif."
           />
-        ))}
-        <StatTile
-          index={RATIO_TILES.length}
-          label="AF"
-          value={formatNumber(stats.af, 2)}
-          hint={summary.postflopCalls || summary.postflopAggression ? `${summary.postflopAggression} / ${summary.postflopCalls}` : undefined}
-          info="Aggression Factor : (mises + relances) / calls après le flop. Au-dessus de 2 = agressif, en dessous de 1 = passif."
-        />
-        <StatTile
-          index={RATIO_TILES.length + 1}
-          label="bb/100"
-          value={formatNumber(stats.winrate, 1)}
-          hint={summary.cashHands ? `${summary.cashHands.toLocaleString('fr-FR')} mains cash` : undefined}
-          info="Gains du joueur en big blinds pour 100 mains, calculés sur vos mains de cash game avec lui."
-          tone={stats.winrate}
-        />
-        <StatTile
-          index={RATIO_TILES.length + 2}
-          label="Gains"
-          value={summary.cashHands ? formatAmount(Math.round(summary.cashNet * 100) / 100, 'eur') : '—'}
-          hint={summary.cashHands ? 'cash game' : undefined}
-          info="Total gagné ou perdu par le joueur dans vos mains de cash game avec lui (rake déduit)."
-          tone={summary.cashHands ? summary.cashNet : null}
-        />
-      </div>
+          <StatTile
+            label="bb/100"
+            value={formatNumber(stats.winrate, 1)}
+            hint={summary.cashHands ? `${summary.cashHands.toLocaleString('fr-FR')} mains cash` : undefined}
+            info="Gains du joueur en big blinds pour 100 mains, calculés sur vos mains de cash game avec lui."
+            tone={stats.winrate}
+          />
+          <StatTile
+            label="Gains"
+            value={summary.cashHands ? formatAmount(Math.round(summary.cashNet * 100) / 100, 'eur') : '—'}
+            hint={summary.cashHands ? 'cash game' : undefined}
+            info="Total gagné ou perdu par le joueur dans vos mains de cash game avec lui (rake déduit)."
+            tone={summary.cashHands ? summary.cashNet : null}
+          />
+          {/* Completes the last row of the 3- and 5-column grids. */}
+          <div aria-hidden className="bg-card lg:hidden" />
+        </Card>
+      </section>
 
       <div className="grid gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:items-start">
-        <Card className="flex flex-col gap-3 p-4 max-md:rounded-2xl">
+        <Card className="flex flex-col gap-3 p-5 max-md:p-4">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold">Tag</h2>
-            <Button variant="ghost" size="sm" onClick={() => setTagDialog('manage')}>
-              <Settings2 />
-              Gérer
+            <h2 className="text-headline">Tag</h2>
+            <Button variant="plain" size="sm" className="-mr-2" onClick={() => setTagDialog('manage')}>
+              Modifier les tags
             </Button>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Tag du joueur">
             <button
               type="button"
+              role="radio"
               onClick={() => assignTag(null)}
-              aria-pressed={!tag}
+              aria-checked={!tag}
               className={cn(
-                'h-7 rounded-full border px-3 text-xs font-medium transition-colors',
-                !tag ? 'border-foreground text-foreground' : 'text-muted-foreground hover:text-foreground',
+                'h-7 rounded-full px-3 text-footnote font-medium transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/40',
+                !tag ? 'bg-foreground text-background' : 'bg-fill-tertiary text-muted-foreground hover:text-foreground',
               )}
             >
               Aucun
@@ -281,76 +270,63 @@ export function PlayerDetail({ room, name, hands }: { room: Room; name: string; 
                 <button
                   key={t.id}
                   type="button"
+                  role="radio"
                   onClick={() => assignTag(active ? null : t.id)}
-                  aria-pressed={active}
+                  aria-checked={active}
                   title={active ? 'Retirer le tag' : `Taguer « ${t.name} »`}
                   className={cn(
-                    'rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                    active ? 'ring-2 ring-foreground ring-offset-2 ring-offset-card' : 'opacity-50 hover:opacity-100',
+                    'rounded-full transition focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/40',
+                    active ? 'ring-2 ring-foreground ring-offset-2 ring-offset-card' : 'opacity-45 hover:opacity-100',
                   )}
                 >
                   <TagPill tag={t} size="md" />
                 </button>
               );
             })}
-            <Button variant="outline" size="sm" className="h-7 rounded-full" onClick={() => setTagDialog('new')}>
+            <Button variant="tinted" size="sm" onClick={() => setTagDialog('new')}>
               <Plus />
               Nouveau tag
             </Button>
           </div>
         </Card>
-        <Card className="flex flex-col gap-2 p-4 max-md:rounded-2xl">
-          <h2 className="text-sm font-semibold">Note</h2>
+        <Card className="flex flex-col gap-2 p-5 max-md:p-4">
+          <h2 className="text-headline">Note</h2>
           <NoteEditor key={key} room={room} name={name} note={note} />
         </Card>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold tracking-tight">
-          Mains ensemble <span className="text-sm font-normal text-muted-foreground">({listedHands.length.toLocaleString('fr-FR')})</span>
-        </h2>
-        <div className="flex flex-wrap items-center gap-2">
-          <Segmented value={scope} options={HAND_SCOPES} onChange={setScope} />
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={randomHand}
-            disabled={!listedHands.length}
-            className="max-md:h-9 max-md:rounded-full"
-          >
-            <Shuffle />
-            Au hasard
-          </Button>
-          {pageCount > 1 && (
-            <div className="flex items-center gap-1 text-sm text-muted-foreground">
-              <Button variant="ghost" size="icon" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)} aria-label="Page précédente">
-                <ChevronLeft />
-              </Button>
-              <span className="tabular-nums">
-                {currentPage + 1} / {pageCount}
-              </span>
-              <Button
-                variant="ghost"
-                size="icon"
-                disabled={currentPage >= pageCount - 1}
-                onClick={() => setPage(currentPage + 1)}
-                aria-label="Page suivante"
-              >
-                <ChevronRight />
-              </Button>
-            </div>
-          )}
+      <section className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-title-3">
+            Mains ensemble{' '}
+            <span className="text-subheadline font-normal text-muted-foreground">{listedHands.length.toLocaleString('fr-FR')}</span>
+          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <Segmented aria-label="Mains affichées" value={scope} options={HAND_SCOPES} onChange={setScope} />
+            <Button variant="gray" size="icon" onClick={randomHand} disabled={!listedHands.length} aria-label="Main au hasard" title="Main au hasard">
+              <Shuffle />
+            </Button>
+            <Pagination page={currentPage} pageCount={pageCount} onChange={setPage} className="max-md:hidden" />
+          </div>
         </div>
-      </div>
-      <Card className="max-md:border-0 max-md:bg-transparent max-md:shadow-none">
-        {visible.length ? (
-          <HandTable hands={visible} selectedId={selectedId} onSelect={openHand} opponentOf={(h) => opponents.get(h.id)} />
-        ) : (
-          <p className="p-12 text-center text-muted-foreground">
-            {!hands ? 'Chargement…' : scope === 'shown' ? 'Ce joueur n’a encore montré aucune main.' : 'Aucune main avec ce joueur pour ce filtre.'}
-          </p>
-        )}
-      </Card>
+        <Card className="overflow-hidden max-md:rounded-none max-md:bg-transparent max-md:shadow-none">
+          {visible.length ? (
+            <HandTable hands={visible} selectedId={selectedId} onSelect={openHand} opponentOf={(h) => opponents.get(h.id)} />
+          ) : !hands ? (
+            <div className="flex items-center justify-center gap-2 py-20 text-subheadline text-muted-foreground">
+              <LoaderCircle className="size-4 animate-spin" />
+              Chargement…
+            </div>
+          ) : (
+            <EmptyState
+              icon={ListVideo}
+              title="Aucune main"
+              description={scope === 'shown' ? 'Ce joueur n’a encore montré aucune main.' : 'Aucune main avec ce joueur pour ce filtre.'}
+            />
+          )}
+        </Card>
+        <Pagination page={currentPage} pageCount={pageCount} onChange={setPage} className="self-center" />
+      </section>
 
       {selected && isMobile === false && (
         <PokerTableReplayer

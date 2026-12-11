@@ -12,7 +12,7 @@ import { buildReplay, formatReplayAmount, heroPotOdds, type ReplayerHand, type R
 import { analyzeStep } from '@/lib/poker/coach';
 import type { HandRecord } from '@/lib/poker/types';
 import { preloadSounds } from '@/lib/sounds';
-import { cn } from '@/lib/utils';
+import { cn, toneClass } from '@/lib/utils';
 import { useHandFilterStore } from '@/stores/useHandFilterStore';
 
 const STEP_DELAY_MS = 1100;
@@ -54,10 +54,6 @@ export function MobileReplayer({ hand, counter, onPrevHand, onNextHand }: Mobile
   const setUnit = useHandFilterStore((s) => s.setReplayerUnit);
   const replay = useMemo(() => (text ? buildReplay(text.text, unit) : null), [text, unit]);
 
-  useEffect(() => {
-    void useHandFilterStore.persist.rehydrate();
-  }, []);
-
   // The PWA only downloads hand histories when they are replayed.
   useEffect(() => {
     setMissing(false);
@@ -74,7 +70,7 @@ export function MobileReplayer({ hand, counter, onPrevHand, onNextHand }: Mobile
 
   return (
     <div className="relative mx-auto flex h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-6.75rem)] w-full max-w-[440px] flex-col gap-2 md:h-[calc(100dvh-2.5rem)]">
-      <header className="flex shrink-0 items-center gap-1 rounded-2xl border bg-card/70 p-1 backdrop-blur">
+      <header className="glass flex shrink-0 items-center gap-1 rounded-full p-1">
         <IconButton label="Main précédente" onClick={onPrevHand} disabled={!onPrevHand}>
           <SkipBack className="size-5" />
         </IconButton>
@@ -84,16 +80,9 @@ export function MobileReplayer({ hand, counter, onPrevHand, onNextHand }: Mobile
               <MiniCard key={c} card={c} />
             ))}
             {hand.heroPosition && <span className="text-xs font-semibold text-muted-foreground">{hand.heroPosition}</span>}
-            <span
-              className={cn(
-                'text-sm font-bold tabular-nums',
-                hand.net > 0 ? 'text-emerald-500' : hand.net < 0 ? 'text-red-500' : 'text-muted-foreground',
-              )}
-            >
-              {net}
-            </span>
+            <span className={cn('text-subheadline font-bold tabular-nums', toneClass(hand.net))}>{net}</span>
           </div>
-          <div className="truncate text-[11px] text-muted-foreground">
+          <div className="truncate text-caption-2 text-muted-foreground">
             {hand.limit} · {hand.table}
             {counter && ` · ${counter}`}
           </div>
@@ -101,7 +90,7 @@ export function MobileReplayer({ hand, counter, onPrevHand, onNextHand }: Mobile
         <button
           type="button"
           onClick={() => setUnit(unit === 'bb' ? 'stake' : 'bb')}
-          className="h-8 shrink-0 rounded-full bg-secondary px-2.5 text-xs font-semibold tabular-nums active:scale-95"
+          className="h-8 shrink-0 rounded-full bg-fill-tertiary px-2.5 text-caption font-semibold tabular-nums active:scale-95"
           aria-label="Changer d'unité"
         >
           {unit === 'bb' ? 'BB' : isCash ? '€' : 'Jetons'}
@@ -115,7 +104,7 @@ export function MobileReplayer({ hand, counter, onPrevHand, onNextHand }: Mobile
       {replay ? (
         <PortraitTable key={replay.id} replay={replay} unit={unit} />
       ) : (
-        <p className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
+        <p className="flex flex-1 items-center justify-center text-subheadline text-muted-foreground">
           {missing ? 'Historique brut indisponible pour cette main.' : 'Chargement…'}
         </p>
       )}
@@ -140,7 +129,7 @@ function IconButton({
       onClick={onClick}
       disabled={disabled}
       aria-label={label}
-      className="flex size-10 shrink-0 items-center justify-center rounded-full text-muted-foreground transition active:scale-90 active:bg-accent disabled:opacity-30"
+      className="flex size-10 shrink-0 items-center justify-center rounded-full text-foreground transition active:scale-90 active:bg-fill-tertiary disabled:opacity-30"
     >
       {children}
     </button>
@@ -317,24 +306,24 @@ function PortraitTable({ replay, unit }: { replay: ReplayerHand; unit: ReplayUni
         >
           <div
             className={cn(
-              'rounded-2xl border bg-card/90 p-4 shadow-2xl backdrop-blur-xl',
-              insight.tone === 'good' && 'border-emerald-500/50',
-              insight.tone === 'warning' && 'border-amber-500/50',
+              'glass-panel rounded-2xl p-4',
+              insight.tone === 'good' && 'ring-2 ring-positive/50',
+              insight.tone === 'warning' && 'ring-2 ring-warning/50',
             )}
           >
             <div className="mb-1 flex items-center justify-between gap-2">
-              <h2 className="font-semibold">{insight.title}</h2>
+              <h2 className="text-headline">{insight.title}</h2>
               <button
                 type="button"
                 onClick={() => setInfoOpen(false)}
-                className="-mr-2 -mt-1 flex size-9 items-center justify-center rounded-full text-muted-foreground active:bg-accent"
+                className="-mr-1 -mt-1 flex size-8 items-center justify-center rounded-full bg-fill-tertiary text-muted-foreground active:bg-fill-secondary"
                 aria-label="Fermer l'analyse"
               >
                 <X className="size-5" />
               </button>
             </div>
             {insight.lines.map((line, i) => (
-              <p key={i} className="text-sm leading-snug text-muted-foreground">
+              <p key={i} className="text-subheadline leading-snug text-muted-foreground">
                 {line}
               </p>
             ))}
@@ -343,9 +332,9 @@ function PortraitTable({ replay, unit }: { replay: ReplayerHand; unit: ReplayUni
       </div>
 
       <div className="flex shrink-0 flex-col gap-2">
-        <div className="flex min-h-[20px] items-center justify-between gap-3 px-1 text-sm">
-          <span className="truncate font-medium">{step.message}</span>
-          <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+        <div className="flex min-h-[20px] items-center justify-between gap-3 px-1">
+          <span className="truncate text-subheadline font-medium">{step.message}</span>
+          <span className="shrink-0 text-caption tabular-nums text-muted-foreground">
             {index} / {last}
           </span>
         </div>
@@ -353,7 +342,7 @@ function PortraitTable({ replay, unit }: { replay: ReplayerHand; unit: ReplayUni
         <div className="flex h-6 items-center gap-[2px]" role="group" aria-label="Progression">
           {steps.map((s, i) => (
             <Fragment key={i}>
-              {i > 0 && s.kind !== 'action' && <span className="mx-0.5 h-5 w-0.5 shrink-0 rounded bg-foreground/40" />}
+              {i > 0 && s.kind !== 'action' && <span className="mx-0.5 h-5 w-0.5 shrink-0 rounded bg-foreground/25" />}
               <button
                 type="button"
                 aria-label={s.message}
@@ -363,8 +352,8 @@ function PortraitTable({ replay, unit }: { replay: ReplayerHand; unit: ReplayUni
                 <span
                   className={cn(
                     'h-2 w-full rounded-sm transition-all',
-                    i <= index ? stepStyle(s).color : 'bg-muted',
-                    i === index && 'h-4 ring-2 ring-ring ring-offset-1 ring-offset-background',
+                    i <= index ? stepStyle(s).color : 'bg-fill-secondary',
+                    i === index && 'h-4 ring-2 ring-primary ring-offset-1 ring-offset-background',
                   )}
                 />
               </button>
@@ -382,8 +371,8 @@ function PortraitTable({ replay, unit }: { replay: ReplayerHand; unit: ReplayUni
                 disabled={start === undefined}
                 onClick={() => start !== undefined && seek(start)}
                 className={cn(
-                  'h-8 min-w-0 flex-1 truncate rounded-full px-1 text-[11px] font-medium transition-colors disabled:opacity-30',
-                  step.street === s.value ? 'bg-secondary text-foreground' : 'text-muted-foreground',
+                  'h-8 min-w-0 flex-1 truncate rounded-full px-1 text-caption font-medium transition-colors disabled:opacity-30',
+                  step.street === s.value ? 'bg-fill-secondary text-foreground' : 'text-muted-foreground',
                 )}
               >
                 {s.label}
@@ -399,8 +388,8 @@ function PortraitTable({ replay, unit }: { replay: ReplayerHand; unit: ReplayUni
             aria-pressed={infoOpen}
             aria-label="Analyse de l'action"
             className={cn(
-              'flex size-12 shrink-0 items-center justify-center rounded-full border transition active:scale-90',
-              infoOpen ? 'border-primary bg-primary/15 text-primary' : 'text-muted-foreground',
+              'flex size-12 shrink-0 items-center justify-center rounded-full transition active:scale-90',
+              infoOpen ? 'bg-primary/15 text-primary' : 'bg-fill-tertiary text-foreground',
             )}
           >
             <Info className="size-5" />
@@ -410,7 +399,7 @@ function PortraitTable({ replay, unit }: { replay: ReplayerHand; unit: ReplayUni
             onClick={() => go(-1)}
             disabled={index === 0}
             aria-label="Action précédente"
-            className="flex h-14 flex-1 items-center justify-center rounded-2xl bg-secondary text-secondary-foreground transition active:scale-95 disabled:opacity-40"
+            className="flex h-14 flex-1 items-center justify-center rounded-full bg-fill-tertiary text-foreground transition active:scale-95 disabled:opacity-40"
           >
             <ChevronLeft className="size-7" />
           </button>
@@ -420,14 +409,14 @@ function PortraitTable({ replay, unit }: { replay: ReplayerHand; unit: ReplayUni
             aria-label={playing ? 'Pause' : 'Lecture'}
             className="flex size-16 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg shadow-primary/30 transition active:scale-90"
           >
-            {playing ? <Pause className="size-7" /> : <Play className="ml-1 size-7" />}
+            {playing ? <Pause className="size-7 fill-current" /> : <Play className="ml-1 size-7 fill-current" />}
           </button>
           <button
             type="button"
             onClick={() => go(1)}
             disabled={index >= last}
             aria-label="Action suivante"
-            className="flex h-14 flex-1 items-center justify-center rounded-2xl bg-secondary text-secondary-foreground transition active:scale-95 disabled:opacity-40"
+            className="flex h-14 flex-1 items-center justify-center rounded-full bg-fill-tertiary text-foreground transition active:scale-95 disabled:opacity-40"
           >
             <ChevronRight className="size-7" />
           </button>
@@ -436,7 +425,7 @@ function PortraitTable({ replay, unit }: { replay: ReplayerHand; unit: ReplayUni
             onClick={toggleSound}
             aria-pressed={soundOn}
             aria-label={soundOn ? 'Couper le son' : 'Activer le son'}
-            className="flex size-12 shrink-0 items-center justify-center rounded-full border text-muted-foreground transition active:scale-90"
+            className="flex size-12 shrink-0 items-center justify-center rounded-full bg-fill-tertiary text-foreground transition active:scale-90"
           >
             {soundOn ? <Volume2 className="size-5" /> : <VolumeX className="size-5" />}
           </button>

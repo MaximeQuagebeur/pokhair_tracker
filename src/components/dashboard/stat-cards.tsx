@@ -1,20 +1,13 @@
 import { Card } from '@/components/ui/card';
 import { InfoTip } from '@/components/ui/tooltip';
 import type { DashboardStats, Unit } from '@/lib/poker/stats';
-import { cn, formatAmount, formatNumber } from '@/lib/utils';
+import { cn, formatAmount, formatNumber, toneClass } from '@/lib/utils';
 
-type Tone = 'positive' | 'negative' | 'neutral';
-type Align = 'start' | 'center' | 'end';
-
-const toneOf = (v: number): Tone => (v > 0 ? 'positive' : v < 0 ? 'negative' : 'neutral');
-const toneClass = (tone: Tone) =>
-  cn(tone === 'positive' && 'text-emerald-600 dark:text-emerald-400', tone === 'negative' && 'text-red-600 dark:text-red-400');
-
-function StatLabel({ label, info, align }: { label: string; info: string; align?: Align }) {
+function StatLabel({ label, info }: { label: string; info: string }) {
   return (
-    <span className="flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+    <span className="flex items-center gap-1 text-footnote font-medium text-muted-foreground">
       {label}
-      <InfoTip content={info} align={align} />
+      <InfoTip content={info} />
     </span>
   );
 }
@@ -22,35 +15,40 @@ function StatLabel({ label, info, align }: { label: string; info: string; align?
 function KeyStat({
   label,
   value,
+  tone,
   hint,
   note,
-  tone,
   info,
 }: {
   label: string;
   value: string;
+  tone: number | null;
   hint: string;
   note?: string;
-  tone: Tone;
   info: string;
 }) {
   return (
-    <Card className="flex min-w-0 flex-col justify-center px-4 py-3 max-md:rounded-2xl">
-      <StatLabel label={label} info={info} align="start" />
-      <span className={cn('text-3xl font-semibold leading-tight tabular-nums max-md:whitespace-nowrap max-md:text-xl max-md:font-bold', toneClass(tone))}>
+    <Card className="flex min-w-0 flex-col justify-center gap-0.5 px-5 py-4 max-md:px-4 max-md:py-3.5">
+      <StatLabel label={label} info={info} />
+      <span
+        className={cn(
+          'whitespace-nowrap text-[1.875rem] font-semibold leading-tight tracking-tight tabular-nums max-md:text-[1.375rem]',
+          toneClass(tone),
+        )}
+      >
         {value}
       </span>
-      <span className="text-xs text-muted-foreground max-md:truncate">{hint}</span>
-      {note && <span className="text-[11px] tabular-nums text-muted-foreground/80 max-md:truncate">{note}</span>}
+      <span className="truncate text-footnote text-muted-foreground">{hint}</span>
+      {note && <span className="truncate text-caption tabular-nums text-tertiary">{note}</span>}
     </Card>
   );
 }
 
-function MiniStat({ label, value, info, align }: { label: string; value: string; info: string; align?: Align }) {
+function MiniStat({ label, value, info }: { label: string; value: string; info: string }) {
   return (
-    <div className="flex flex-col justify-center px-3 py-2">
-      <StatLabel label={label} info={info} align={align} />
-      <span className="text-lg font-semibold tabular-nums">{value}</span>
+    <div className="flex min-w-0 flex-col justify-center gap-0.5 bg-card px-4 py-3 max-md:px-3">
+      <StatLabel label={label} info={info} />
+      <span className="text-title-3 tabular-nums">{value}</span>
     </div>
   );
 }
@@ -83,10 +81,10 @@ function primaryStats(stats: DashboardStats, unit: Unit, mode: StatsMode) {
         label: 'ROI',
         value: formatNumber(stats.roi, 1, ' %'),
         hint: `${tournaments} · ITM ${formatNumber(stats.itm, 1, ' %')}`,
-        tone: toneOf(stats.roi ?? 0),
+        tone: stats.roi,
         info: INFO.roi,
       },
-      { label: 'Gains nets', value: formatAmount(stats.net, 'eur'), hint: hands, tone: toneOf(stats.net), info: INFO.net },
+      { label: 'Gains nets', value: formatAmount(stats.net, 'eur'), hint: hands, tone: stats.net, info: INFO.net },
     ];
   }
   const net = unit === 'eur' ? stats.net : stats.netBB;
@@ -96,7 +94,7 @@ function primaryStats(stats: DashboardStats, unit: Unit, mode: StatsMode) {
       label: mode === 'all' ? 'Winrate cash' : 'Winrate',
       value: formatNumber(stats.winrate, 2, ' bb/100'),
       hint: `All-in EV : ${formatNumber(stats.evWinrate, 2, ' bb/100')}`,
-      tone: toneOf(stats.winrate ?? 0),
+      tone: stats.winrate,
       info: INFO.winrate,
     },
     {
@@ -104,27 +102,28 @@ function primaryStats(stats: DashboardStats, unit: Unit, mode: StatsMode) {
       value: formatAmount(net, unit),
       hint: mode === 'all' && unit === 'eur' ? `${hands} · ${tournaments}` : hands,
       note: `Rake payé : ${rake} (${formatNumber(stats.rakePer100, 2, ' bb/100')})`,
-      tone: toneOf(net),
+      tone: net,
       info: `${INFO.net} ${INFO.rake}`,
     },
   ];
 }
 
+/** Headline results, then the playing habits on a hairline grid. */
 export function StatCards({ stats, unit, mode }: { stats: DashboardStats; unit: Unit; mode: StatsMode }) {
   return (
-    <div className="grid gap-3 max-md:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,2.5fr)]">
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,2.4fr)]">
       {primaryStats(stats, unit, mode).map((s) => (
         <KeyStat key={s.label} {...s} />
       ))}
-      <Card className="grid grid-cols-4 divide-x sm:grid-cols-8 max-md:col-span-2 max-md:rounded-2xl max-sm:[&>*:nth-child(-n+4)]:border-b">
-        <MiniStat label="VPIP" value={formatNumber(stats.vpip, 1, ' %')} info={INFO.vpip} align="start" />
+      <Card className="col-span-2 grid grid-cols-4 gap-px overflow-hidden bg-separator lg:col-span-1 xl:grid-cols-8">
+        <MiniStat label="VPIP" value={formatNumber(stats.vpip, 1, ' %')} info={INFO.vpip} />
         <MiniStat label="PFR" value={formatNumber(stats.pfr, 1, ' %')} info={INFO.pfr} />
         <MiniStat label="3Bet" value={formatNumber(stats.threeBet, 1, ' %')} info={INFO.threeBet} />
-        <MiniStat label="F3Bet" value={formatNumber(stats.foldToThreeBet, 1, ' %')} info={INFO.foldToThreeBet} align="end" />
-        <MiniStat label="FCBet" value={formatNumber(stats.foldToCbet, 1, ' %')} info={INFO.foldToCbet} align="start" />
+        <MiniStat label="F3Bet" value={formatNumber(stats.foldToThreeBet, 1, ' %')} info={INFO.foldToThreeBet} />
+        <MiniStat label="FCBet" value={formatNumber(stats.foldToCbet, 1, ' %')} info={INFO.foldToCbet} />
         <MiniStat label="AF" value={formatNumber(stats.af, 2)} info={INFO.af} />
-        <MiniStat label="WTSD" value={formatNumber(stats.wtsd, 1, ' %')} info={INFO.wtsd} align="end" />
-        <MiniStat label="W$SD" value={formatNumber(stats.wsd, 1, ' %')} info={INFO.wsd} align="end" />
+        <MiniStat label="WTSD" value={formatNumber(stats.wtsd, 1, ' %')} info={INFO.wtsd} />
+        <MiniStat label="W$SD" value={formatNumber(stats.wsd, 1, ' %')} info={INFO.wsd} />
       </Card>
     </div>
   );
