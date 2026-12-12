@@ -163,6 +163,7 @@ export function RangeWorkspace() {
   const [textDraft, setTextDraft] = useState('');
   const [textError, setTextError] = useState('');
   const [gridHeight, setGridHeight] = useState(0);
+  const [gridSize, setGridSize] = useState(0);
   const rangeGridPanel = useRef<HTMLDivElement>(null);
   const anchor = useRef<number | null>(null);
   const importInput = useRef<HTMLInputElement>(null);
@@ -277,14 +278,36 @@ export function RangeWorkspace() {
     const element = rangeGridPanel.current;
     if (!element) {
       setGridHeight(0);
+      setGridSize(0);
       return;
     }
-    const update = () => setGridHeight(Math.ceil(element.getBoundingClientRect().height));
+    const update = () => {
+      const rect = element.getBoundingClientRect();
+      const desktop = window.matchMedia('(min-width: 768px)').matches;
+      if (!desktop) {
+        setGridHeight(0);
+        setGridSize(0);
+        return;
+      }
+      setGridHeight(Math.ceil(rect.height));
+      const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
+      const overhead = desktop ? (mode === 'edit' ? 210 : 175) : (mode === 'edit' ? 260 : 220);
+      const bottomRoom = desktop ? 24 : 88;
+      const availableHeight = viewportHeight - rect.top - overhead - bottomRoom;
+      const width = Math.max(1, Math.floor(element.clientWidth));
+      setGridSize(Math.max(1, Math.floor(Math.min(width, availableHeight))));
+    };
     update();
     const observer = new ResizeObserver(update);
     observer.observe(element);
-    return () => observer.disconnect();
-  }, [loaded, ui.selectedId]);
+    window.addEventListener('resize', update);
+    window.visualViewport?.addEventListener('resize', update);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', update);
+      window.visualViewport?.removeEventListener('resize', update);
+    };
+  }, [loaded, ui.selectedId, mode]);
 
   const category = library.cats.find((item) => item.id === ui.brush.cat);
   const counts = useMemo(() => countRanges(library.tree), [library.tree]);
@@ -925,7 +948,7 @@ export function RangeWorkspace() {
 
         <div className="flex min-w-0 flex-col gap-3">
           {selected ? (
-            <Card className="flex flex-col gap-4 overflow-hidden p-4">
+            <Card className="flex flex-col gap-4 p-4 md:max-h-[calc(100dvh-9rem)] md:overflow-y-auto">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-caption font-semibold text-muted-foreground">{rangePath(library.tree, selected.node.id).join(' › ') || 'Racine'}</p>
@@ -955,6 +978,7 @@ export function RangeWorkspace() {
                   library={library}
                   data={selectedData}
                   readOnly={mode === 'read'}
+                  size={gridSize}
                   anchor={anchor}
                   onPaint={paint}
                   onStrokeStart={strokeStart}
@@ -1011,7 +1035,7 @@ export function RangeWorkspace() {
         </div>
 
         {mode === 'edit' && (
-        <aside className="flex flex-col gap-3 md:col-span-2 2xl:col-span-1">
+        <aside className="flex flex-col gap-3 md:col-span-2 md:max-h-[calc(100dvh-9rem)] md:overflow-y-auto 2xl:col-span-1">
           <Section title="Pinceau">
             <Segmented
               aria-label="Mode du pinceau"

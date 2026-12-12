@@ -9,6 +9,7 @@ interface RangeGridProps {
   library: RangeLibrary;
   data: RangeData | null;
   readOnly?: boolean;
+  size?: number;
   anchor: React.MutableRefObject<number | null>;
   onPaint: (cells: number[], erase: boolean) => void;
   onStrokeStart: () => void;
@@ -42,7 +43,7 @@ function styleOf(library: RangeLibrary, data: RangeData | null, index: number): 
 }
 
 /** Interactive 13x13 range chart. Pointer strokes are batched by the parent into a single undo step. */
-export function RangeGrid({ library, data, readOnly = false, anchor, onPaint, onStrokeStart, onStrokeCell, onStrokeEnd, onHover }: RangeGridProps) {
+export function RangeGrid({ library, data, readOnly = false, size, anchor, onPaint, onStrokeStart, onStrokeCell, onStrokeEnd, onHover }: RangeGridProps) {
   const root = useRef<HTMLDivElement>(null);
   const pointer = useRef<{ id: number; erase: boolean } | null>(null);
   const seen = useRef(new Set<number>());
@@ -52,6 +53,9 @@ export function RangeGrid({ library, data, readOnly = false, anchor, onPaint, on
     if (!element || !root.current?.contains(element)) return null;
     return Number(element.dataset.rangeCell);
   };
+
+  const hoverEnabled = () =>
+    !readOnly || !window.matchMedia('(max-width: 767px), (pointer: coarse)').matches;
 
   const paintAt = (index: number, erase: boolean) => {
     if (seen.current.has(index)) return;
@@ -75,6 +79,7 @@ export function RangeGrid({ library, data, readOnly = false, anchor, onPaint, on
       onContextMenu={(event) => readOnly ? undefined : event.preventDefault()}
       onPointerMove={(event) => {
         if (readOnly) {
+          if (!hoverEnabled()) return;
           const index = atPointer(event);
           if (index !== null) onHover(index);
           return;
@@ -90,6 +95,7 @@ export function RangeGrid({ library, data, readOnly = false, anchor, onPaint, on
       onPointerLeave={(event) => {
         if (!event.buttons) end(event);
       }}
+      style={size ? { width: `${size}px`, maxWidth: '100%' } : undefined}
       className={cn(
         'grid w-full select-none grid-cols-[repeat(13,minmax(0,1fr))] gap-[3px]',
         readOnly ? 'max-w-[1120px]' : 'max-w-[1040px] touch-none',
@@ -124,7 +130,9 @@ export function RangeGrid({ library, data, readOnly = false, anchor, onPaint, on
               paintAt(index, erase);
               anchor.current = index;
             }}
-            onPointerEnter={() => onHover(index)}
+            onPointerEnter={() => {
+              if (hoverEnabled()) onHover(index);
+            }}
             className={cn(
               'relative aspect-square overflow-hidden rounded-[5px] border border-transparent font-semibold text-white transition-[border-color,filter,transform] [text-shadow:0_1px_1px_rgb(0_0_0/0.55)]',
               readOnly ? 'cursor-default' : 'hover:z-10 hover:border-foreground active:scale-[0.96]',
