@@ -160,7 +160,9 @@ export function RangeWorkspace() {
   const [textDraft, setTextDraft] = useState('');
   const [textError, setTextError] = useState('');
   const [editorHeight, setEditorHeight] = useState<number | null>(null);
+  const [gridHeight, setGridHeight] = useState(0);
   const editorPanel = useRef<HTMLDivElement>(null);
+  const rangeGridPanel = useRef<HTMLDivElement>(null);
   const anchor = useRef<number | null>(null);
   const importInput = useRef<HTMLInputElement>(null);
   const libraryRef = useRef(library);
@@ -245,6 +247,19 @@ export function RangeWorkspace() {
     const element = editorPanel.current;
     if (!element) return;
     const update = () => setEditorHeight(Math.ceil(element.getBoundingClientRect().height));
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [loaded, ui.selectedId]);
+
+  useEffect(() => {
+    const element = rangeGridPanel.current;
+    if (!element) {
+      setGridHeight(0);
+      return;
+    }
+    const update = () => setGridHeight(Math.ceil(element.getBoundingClientRect().height));
     update();
     const observer = new ResizeObserver(update);
     observer.observe(element);
@@ -838,8 +853,13 @@ export function RangeWorkspace() {
 
       <div className="grid items-start gap-4 md:grid-cols-[240px_minmax(0,1fr)] 2xl:grid-cols-[260px_minmax(0,1fr)_320px]">
         <Card
-          className="min-h-[360px] p-3 md:h-[var(--range-editor-height)] md:min-h-0 2xl:sticky 2xl:top-5"
-          style={editorHeight ? ({ '--range-editor-height': `${editorHeight}px` } as CSSProperties) : undefined}
+          className="min-h-[360px] p-3 md:h-[var(--range-editor-height)] md:min-h-[var(--range-grid-height)] 2xl:sticky 2xl:top-5"
+          style={
+            {
+              ...(editorHeight ? ({ '--range-editor-height': `${editorHeight}px` } as CSSProperties) : {}),
+              ...(gridHeight ? ({ '--range-grid-height': `${gridHeight}px` } as CSSProperties) : {}),
+            } as CSSProperties
+          }
         >
           <RangeTree
             nodes={library.tree}
@@ -886,7 +906,7 @@ export function RangeWorkspace() {
                   <Button variant="gray" size="sm" onClick={() => duplicate(selected.node.id)}>Dupliquer</Button>
                 </div>
               </div>
-              <div className="flex justify-center">
+              <div ref={rangeGridPanel} className="flex justify-center">
                 <RangeGrid
                   library={library}
                   data={selectedData}
