@@ -261,7 +261,7 @@ export function PlayerDirectory({ hands }: { hands: HandRecord[] | undefined }) 
         <Card className="overflow-x-auto max-md:hidden">
           <table className="w-full text-callout">
             <thead>
-              <tr className="border-b text-left text-caption text-muted-foreground">
+              <tr className="border-b text-left label-caps [&_th]:font-semibold">
                 {header('name', 'Joueur', 'Pseudo', 'left')}
                 {room === 'all' && <th className="px-3 py-2.5 font-semibold">Room</th>}
                 {COLUMNS.map((c) => header(c.key, c.label, c.title))}

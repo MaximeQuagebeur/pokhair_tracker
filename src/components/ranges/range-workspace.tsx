@@ -106,7 +106,7 @@ const restoreData = (library: RangeLibrary, id: string, value: string | null) =>
 function Section({ title, children, className }: { title: string; children: ReactNode; className?: string }) {
   return (
     <Card className={cn('flex flex-col gap-3 p-4', className)}>
-      <h2 className="text-caption font-semibold text-muted-foreground">{title}</h2>
+      <h2 className="label-caps">{title}</h2>
       {children}
     </Card>
   );
@@ -118,7 +118,7 @@ function CaretButton({ onClick, children, className }: { onClick: () => void; ch
       type="button"
       onClick={onClick}
       className={cn(
-        'inline-flex h-7 items-center rounded-full bg-fill-tertiary px-3 text-footnote font-medium text-foreground transition-colors hover:bg-fill-secondary focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/40',
+        'inline-flex h-7 items-center rounded-md bg-fill-tertiary px-3 text-footnote font-medium text-foreground transition-colors hover:bg-fill-secondary focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/40',
         className,
       )}
     >
@@ -1058,7 +1058,7 @@ export function RangeWorkspace() {
                     onDoubleClick={() => setModal({ type: 'category', id: item.id, name: item.name, color: item.color })}
                     aria-pressed={active}
                     className={cn(
-                      'inline-flex h-8 items-center gap-1.5 rounded-full border-2 px-3 text-footnote font-semibold transition-colors',
+                      'inline-flex h-8 items-center gap-1.5 rounded-md border-2 px-3 text-footnote font-semibold transition-colors',
                       active ? 'text-white' : 'bg-card text-foreground',
                     )}
                     style={{ borderColor: item.color, ...(active ? { backgroundColor: item.color } : {}) }}
@@ -1073,7 +1073,7 @@ export function RangeWorkspace() {
                 type="button"
                 onClick={() => setBrush({ cat: '_gum' })}
                 aria-pressed={ui.brush.cat === '_gum'}
-                className={cn('inline-flex h-8 items-center gap-1.5 rounded-full border-2 border-dashed px-3 text-footnote font-semibold', ui.brush.cat === '_gum' ? 'border-foreground bg-foreground text-background' : 'border-muted-foreground text-muted-foreground')}
+                className={cn('inline-flex h-8 items-center gap-1.5 rounded-md border-2 border-dashed px-3 text-footnote font-semibold', ui.brush.cat === '_gum' ? 'border-foreground bg-foreground text-background' : 'border-muted-foreground text-muted-foreground')}
               >
                 <Eraser className="size-3.5" /> Gomme
               </button>
@@ -1083,7 +1083,7 @@ export function RangeWorkspace() {
                   const color = RANGE_COLORS.find((item) => !library.cats.some((cat) => cat.color === item)) ?? RANGE_COLORS[3];
                   setModal({ type: 'category', id: null, name: '', color });
                 }}
-                className="inline-flex h-8 items-center gap-1 rounded-full border border-dashed px-3 text-footnote font-medium text-muted-foreground hover:text-foreground"
+                className="inline-flex h-8 items-center gap-1 rounded-md border border-dashed px-3 text-footnote font-medium text-muted-foreground hover:text-foreground"
               >
                 <FolderPlus className="size-3.5" /> Catégorie
               </button>
@@ -1232,7 +1232,7 @@ export function RangeWorkspace() {
             </details>
           </Section>
 
-          <button type="button" onClick={() => setModal({ type: 'help' })} className="mx-auto inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-footnote text-muted-foreground hover:bg-fill-tertiary hover:text-foreground">
+          <button type="button" onClick={() => setModal({ type: 'help' })} className="mx-auto inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-footnote text-muted-foreground hover:bg-fill-tertiary hover:text-foreground">
             <CircleHelp className="size-4" /> Aide et raccourcis
           </button>
         </aside>

@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils';
 
 /** Inset grouped list (iOS): rows on a rounded card, separators inset after the leading accessory. */
 export function List({ children, className }: { children: ReactNode; className?: string }) {
-  return <ul className={cn('overflow-hidden rounded-2xl bg-card shadow-card dark:shadow-none', className)}>{children}</ul>;
+  return <ul className={cn('overflow-hidden rounded-lg border bg-card', className)}>{children}</ul>;
 }
 
 /** Titled group of rows, with an optional footer note. */

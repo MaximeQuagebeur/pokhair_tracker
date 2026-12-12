@@ -84,8 +84,8 @@ export function Dialog({ title, onClose, children, className, leading, trailing,
         tabIndex={-1}
         style={dragY ? { transform: `translateY(${dragY}px)`, transition: drag.current ? 'none' : undefined } : undefined}
         className={cn(
-          'flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[22px] bg-elevated text-foreground shadow-2xl transition-transform duration-300 ease-spring focus:outline-none',
-          'max-md:animate-sheet-up md:max-h-[85dvh] md:animate-zoom-in md:rounded-[20px] md:ring-1 md:ring-black/5 dark:md:ring-white/10',
+          'flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-xl border bg-elevated text-foreground shadow-2xl transition-transform duration-300 ease-spring focus:outline-none',
+          'max-md:animate-sheet-up md:max-h-[85dvh] md:animate-zoom-in md:rounded-lg',
           size === 'lg' ? 'md:max-w-2xl' : 'md:max-w-md',
           className,
         )}
@@ -107,7 +107,7 @@ export function Dialog({ title, onClose, children, className, leading, trailing,
                   type="button"
                   onClick={onClose}
                   aria-label="Fermer"
-                  className="flex size-8 items-center justify-center rounded-full bg-fill-tertiary text-muted-foreground transition-colors hover:bg-fill-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/40 md:size-7"
+                  className="flex size-8 items-center justify-center rounded-md bg-fill-tertiary text-muted-foreground transition-colors hover:bg-fill-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/40 md:size-7"
                 >
                   <X className="size-4" strokeWidth={2.5} />
                 </button>

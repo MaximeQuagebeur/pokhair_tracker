@@ -36,6 +36,8 @@ export interface HandSearchFilters {
   tag: string;
   /** Starting hand classes ("AA", "AKs", "T9o"); empty = every hand. */
   startingHands: string[];
+  /** Free text: hand ID, starting hand ("AKs", "AK"), player or table name. */
+  query: string;
   /** Only the N most recent matching hands (0 = all). */
   lastN: number;
   date: DateRange;
@@ -58,6 +60,7 @@ export const DEFAULT_HAND_FILTERS: HandOnlyFilters = {
   players: 'all',
   tag: 'all',
   startingHands: [],
+  query: '',
   sortKey: 'date',
   sortDir: 'desc',
 };
@@ -153,7 +156,11 @@ function matchesPlayers(h: HandRecord, filter: PlayersFilter): boolean {
   return true;
 }
 
-function matchesTag(h: HandRecord, tag: string, tagsByHand: ReadonlyMap<string, readonly string[]> | undefined): boolean {
+function matchesTag(
+  h: HandRecord,
+  tag: string,
+  tagsByHand: ReadonlyMap<string, readonly string[]> | undefined,
+): boolean {
   if (tag === 'all') return true;
   const tags = tagsByHand?.get(h.id);
   return tag === 'none' ? !tags?.length : !!tags?.includes(tag);
@@ -167,11 +174,31 @@ export interface SearchContext {
   keepId?: string | null;
 }
 
+/** Free-text search: starting hand ("AKs", or "AK" for both suits), player or table name. */
+function matchesQuery(h: HandRecord, query: string) {
+  if (!query) return true;
+  const cls = (handClass(h.heroCards) ?? '').toLowerCase();
+  if (cls && (cls === query || (query.length >= 2 && cls.startsWith(query)))) return true;
+  return (
+    h.table.toLowerCase().includes(query) ||
+    h.hero.toLowerCase().includes(query) ||
+    (h.opponents ?? []).some((o) => o.name.toLowerCase().includes(query))
+  );
+}
+
 export function searchHands(
   hands: HandRecord[],
   f: HandSearchFilters,
   { now = new Date(), tagsByHand, keepId }: SearchContext = {},
 ): HandRecord[] {
+  const query = f.query.trim().toLowerCase().replace(/^#/, '');
+  // A hand ID (6+ characters) is looked up in every hand, whatever the other filters.
+  if (query.length >= 6 && hands.some((h) => h.id.toLowerCase().includes(query))) {
+    return sortHands(
+      hands.filter((h) => h.id.toLowerCase().includes(query)),
+      f,
+    );
+  }
   const [start, end] = dateBounds(f.date, now, f.from, f.to);
   const range = f.startingHands.length ? new Set(f.startingHands) : null;
   const matching = hands.filter(
@@ -188,12 +215,17 @@ export function searchHands(
       matchesPot(h, f.pot) &&
       matchesPlayers(h, f.players) &&
       matchesTag(h, f.tag, tagsByHand) &&
-      (!range || range.has(handClass(h.heroCards) ?? '')),
+      (!range || range.has(handClass(h.heroCards) ?? '')) &&
+      matchesQuery(h, query),
   );
   const found = lastHands(matching, f.lastN);
   const kept = keepId && !found.some((h) => h.id === keepId) ? hands.find((h) => h.id === keepId) : undefined;
-  const result = kept ? [...found, kept] : found;
-  const value = f.sortKey === 'date' ? (h: HandRecord) => h.timestamp : f.sortKey === 'net' ? (h: HandRecord) => h.net : netBB;
+  return sortHands(kept ? [...found, kept] : found, f);
+}
+
+function sortHands(result: HandRecord[], f: Pick<HandSearchFilters, 'sortKey' | 'sortDir'>) {
+  const value =
+    f.sortKey === 'date' ? (h: HandRecord) => h.timestamp : f.sortKey === 'net' ? (h: HandRecord) => h.net : netBB;
   const dir = f.sortDir === 'asc' ? 1 : -1;
   return result.sort((a, b) => dir * (value(a) - value(b) || a.timestamp - b.timestamp || a.id.localeCompare(b.id)));
 }

@@ -72,7 +72,10 @@ export const STREETS: { value: ReplayStreet; label: string }[] = [
 ];
 
 const BASE_DELAY_MS = 1100;
-const dateFormat = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'medium' });
+const dateFormat = new Intl.DateTimeFormat('fr-FR', {
+  dateStyle: 'medium',
+  timeStyle: 'medium',
+});
 
 interface Point {
   x: number;
@@ -123,7 +126,14 @@ interface PokerTableReplayerProps {
   onRandomHand?: () => void;
 }
 
-export function PokerTableReplayer({ hand, counter, onClose, onPrevHand, onNextHand, onRandomHand }: PokerTableReplayerProps) {
+export function PokerTableReplayer({
+  hand,
+  counter,
+  onClose,
+  onPrevHand,
+  onNextHand,
+  onRandomHand,
+}: PokerTableReplayerProps) {
   const text = useLiveQuery(() => db.handTexts.get(hand.id).then((t) => t ?? null), [hand.id]);
   const unit = useHandFilterStore((s) => s.replayerUnit);
   const replay = useMemo(() => (text ? buildReplay(text.text, unit) : null), [text, unit]);
@@ -162,7 +172,7 @@ export function PokerTableReplayer({ hand, counter, onClose, onPrevHand, onNextH
       aria-label={`Replayer : ${hand.table}`}
     >
       <div
-        className="flex max-h-full w-full max-w-6xl animate-zoom-in flex-col overflow-auto rounded-[22px] bg-elevated text-foreground shadow-2xl ring-1 ring-black/5 dark:ring-white/10"
+        className="flex max-h-full w-full max-w-6xl animate-zoom-in flex-col overflow-auto rounded-lg border bg-elevated text-foreground shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-5 py-3">
@@ -181,7 +191,9 @@ export function PokerTableReplayer({ hand, counter, onClose, onPrevHand, onNextH
                 <MiniCard key={c} card={c} />
               ))}
             </span>
-            {hand.heroPosition && <span className="text-footnote font-semibold text-muted-foreground">{hand.heroPosition}</span>}
+            {hand.heroPosition && (
+              <span className="text-footnote font-semibold text-muted-foreground">{hand.heroPosition}</span>
+            )}
             <span className={cn('text-subheadline font-semibold tabular-nums', toneClass(hand.net))}>{net}</span>
           </div>
           {counter && (
@@ -222,7 +234,15 @@ export function PokerTableReplayer({ hand, counter, onClose, onPrevHand, onNextH
             speed={Number(speed)}
             onPlayingChange={setPlaying}
             speedControl={
-              <PopUpButton label="Vitesse de lecture" variant="ghost" size="sm" align="end" value={speed} options={SPEEDS} onChange={setSpeed} />
+              <PopUpButton
+                label="Vitesse de lecture"
+                variant="ghost"
+                size="sm"
+                align="end"
+                value={speed}
+                options={SPEEDS}
+                onChange={setSpeed}
+              />
             }
             onPrevHand={onPrevHand}
             onNextHand={onNextHand}
@@ -241,6 +261,171 @@ export function PokerTableReplayer({ hand, counter, onClose, onPrevHand, onNextH
           </p>
         )}
       </div>
+    </div>
+  );
+}
+
+/** The 16:9 table at one step of the replay. `reveal` shows from the start the cards opponents show later. */
+export function ReplayTable({
+  replay,
+  index,
+  unit,
+  reveal = false,
+  hideResults = false,
+  className,
+  style,
+}: {
+  replay: ReplayerHand;
+  index: number;
+  unit: ReplayUnit;
+  reveal?: boolean;
+  hideResults?: boolean;
+  /** Replaces the default width constraints. */
+  className?: string;
+  style?: CSSProperties;
+}) {
+  const raw = replay.steps[index];
+  const lastStep = replay.steps[replay.steps.length - 1];
+  const known = new Map(lastStep.players.map((p) => [p.seat, p.cards]));
+  const step = {
+    ...raw,
+    players: raw.players.map((p) => ({
+      ...p,
+      cards: p.cards ?? (reveal && p.inHand && !p.folded ? (known.get(p.seat) ?? null) : null),
+      won: hideResults ? 0 : p.won,
+    })),
+  };
+  const prev = index > 0 ? replay.steps[index - 1] : null;
+  const fmt = (v: number) => formatReplayAmount(v, replay, unit);
+  const heroSeat = step.players.find((p) => p.isHero)?.seat ?? 1;
+  const occupied = new Set(step.players.map((p) => p.seat));
+  const emptySeats = Array.from({ length: replay.maxSeats }, (_, i) => i + 1).filter((s) => !occupied.has(s));
+  const button = step.players.find((p) => p.isButton);
+  const totalPot = step.pot + step.players.reduce((a, p) => a + p.bet, 0);
+  const odds = hideResults ? null : heroPotOdds(replay, index);
+  const collecting = step.kind !== 'action' && step.kind !== 'init';
+
+  return (
+    <div
+      className={cn(
+        'relative mx-auto aspect-[16/9] select-none',
+        className ?? 'w-[min(100%,calc((100dvh_-_16rem)*16/9))] max-w-5xl',
+      )}
+      style={style}
+    >
+      {/* Rail + felt */}
+      <div
+        className="absolute inset-x-[7%] inset-y-[13%] rounded-full p-[1.2%] shadow-2xl"
+        style={{ background: 'linear-gradient(180deg, #3b4049, #1a1d22)' }}
+      >
+        <div
+          className="size-full rounded-full shadow-[inset_0_0_50px_rgba(0,0,0,0.45)] ring-1 ring-white/10"
+          style={{
+            background: 'radial-gradient(ellipse at center, #2fbf72 0%, #1f9d58 50%, #147a41 100%)',
+          }}
+        />
+      </div>
+
+      {/* Pot */}
+      <div
+        className="absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center"
+        style={at({ x: 50, y: 62 })}
+      >
+        {totalPot > 0 && <PotBox total={totalPot} odds={odds} fmt={fmt} />}
+        {step.pots.length > 1 && (
+          <div className="mt-1 flex justify-center gap-2 text-[10px] tabular-nums text-white/80">
+            {step.pots.map((amount, i) => (
+              <span key={i} className="rounded bg-black/35 px-1.5">
+                {i === 0 ? 'Principal' : `Side ${i}`} : {fmt(amount)}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Board */}
+      <div className="absolute flex -translate-x-1/2 -translate-y-1/2 gap-1.5" style={at(CENTER)}>
+        {Array.from({ length: 5 }, (_, i) =>
+          step.board[i] ? (
+            <PlayingCard key={step.board[i]} card={step.board[i]} size="lg" className="animate-deal" />
+          ) : (
+            <div key={`slot-${i}`} className="h-[78px] w-14 rounded-md border border-dashed border-white/15" />
+          ),
+        )}
+      </div>
+
+      {/* Dealer button */}
+      {button && (
+        <div
+          className="absolute flex size-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-zinc-300 bg-white text-[10px] font-bold text-zinc-900 shadow-md transition-all duration-700"
+          style={at(onTable(seatAngle(button.seat, heroSeat, replay.maxSeats) - 0.32, 30, 27))}
+        >
+          D
+        </div>
+      )}
+
+      {/* Bets: slide from the seat, then to the pot when the street ends */}
+      {step.players.map((p, i) => {
+        const angle = seatAngle(p.seat, heroSeat, replay.maxSeats);
+        const seatPoint = onTable(angle, 41, 38);
+        const prevBet = prev?.players[i]?.bet ?? 0;
+        const flying = collecting && p.bet === 0 && prevBet > 0;
+        const pos = p.bet > 0 ? onTable(angle, 26, 23) : flying ? CENTER : seatPoint;
+        return (
+          <div
+            key={`bet-${p.seat}`}
+            className="pointer-events-none absolute flex -translate-x-1/2 -translate-y-1/2 items-center gap-1 transition-all duration-500 ease-out"
+            style={{ ...at(pos), opacity: p.bet > 0 ? 1 : 0 }}
+          >
+            <Chips />
+            <span className="rounded bg-black/55 px-1.5 text-[11px] font-semibold tabular-nums text-white">
+              {fmt(p.bet > 0 ? p.bet : prevBet)}
+            </span>
+          </div>
+        );
+      })}
+
+      {/* Winnings: from the pot to the winner */}
+      {step.players.map((p) => {
+        const angle = seatAngle(p.seat, heroSeat, replay.maxSeats);
+        const show = step.kind === 'payout' && p.won > 0;
+        return (
+          <div
+            key={`won-${p.seat}`}
+            className="pointer-events-none absolute flex -translate-x-1/2 -translate-y-1/2 items-center gap-1 transition-all duration-700 ease-out"
+            style={{
+              ...at(show ? onTable(angle, 26, 23) : CENTER),
+              opacity: show ? 1 : 0,
+            }}
+          >
+            <Chips />
+            <span className="rounded bg-emerald-600/90 px-1.5 text-[11px] font-semibold tabular-nums text-white">
+              +{fmt(p.won)}
+            </span>
+          </div>
+        );
+      })}
+
+      {emptySeats.map((seat) => (
+        <div
+          key={`empty-${seat}`}
+          className="absolute flex h-10 w-24 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-lg border border-dashed border-white/15 text-[10px] text-white/30"
+          style={at(onTable(seatAngle(seat, heroSeat, replay.maxSeats), 41, 38))}
+        >
+          Siège {seat}
+        </div>
+      ))}
+
+      {step.players.map((p) => (
+        <Seat
+          key={p.seat}
+          player={p}
+          point={onTable(seatAngle(p.seat, heroSeat, replay.maxSeats), 41, 38)}
+          active={step.activeSeat === p.seat}
+          showResult={step.kind === 'payout' || step.kind === 'showdown'}
+          fmt={fmt}
+        />
+      ))}
     </div>
   );
 }
@@ -322,125 +507,9 @@ function ReplayerView({
     onPlayingChange(!playing);
   };
 
-  const fmt = (v: number) => formatReplayAmount(v, replay, unit);
-  const heroSeat = step.players.find((p) => p.isHero)?.seat ?? 1;
-  const occupied = new Set(step.players.map((p) => p.seat));
-  const emptySeats = Array.from({ length: replay.maxSeats }, (_, i) => i + 1).filter((s) => !occupied.has(s));
-  const button = step.players.find((p) => p.isButton);
-  const totalPot = step.pot + step.players.reduce((a, p) => a + p.bet, 0);
-  const odds = heroPotOdds(replay, index);
-  const collecting = step.kind !== 'action' && step.kind !== 'init';
-
   return (
     <div className="flex flex-col">
-      {/* 16:9 table, narrowed when the window is too short to show it with the controls. */}
-      <div className="relative mx-auto aspect-[16/9] w-[min(100%,calc((100dvh_-_16rem)*16/9))] max-w-5xl select-none">
-        {/* Rail + felt */}
-        <div
-          className="absolute inset-x-[7%] inset-y-[13%] rounded-full p-[1.2%] shadow-2xl"
-          style={{ background: 'linear-gradient(180deg, #3b4049, #1a1d22)' }}
-        >
-          <div
-            className="size-full rounded-full shadow-[inset_0_0_50px_rgba(0,0,0,0.45)] ring-1 ring-white/10"
-            style={{ background: 'radial-gradient(ellipse at center, #2fbf72 0%, #1f9d58 50%, #147a41 100%)' }}
-          />
-        </div>
-
-        {/* Pot */}
-        <div className="absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center" style={at({ x: 50, y: 62 })}>
-          {totalPot > 0 && <PotBox total={totalPot} odds={odds} fmt={fmt} />}
-          {step.pots.length > 1 && (
-            <div className="mt-1 flex justify-center gap-2 text-[10px] tabular-nums text-white/80">
-              {step.pots.map((amount, i) => (
-                <span key={i} className="rounded bg-black/35 px-1.5">
-                  {i === 0 ? 'Principal' : `Side ${i}`} : {fmt(amount)}
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Board */}
-        <div className="absolute flex -translate-x-1/2 -translate-y-1/2 gap-1.5" style={at(CENTER)}>
-          {Array.from({ length: 5 }, (_, i) =>
-            step.board[i] ? (
-              <PlayingCard key={step.board[i]} card={step.board[i]} size="lg" className="animate-deal" />
-            ) : (
-              <div key={`slot-${i}`} className="h-[78px] w-14 rounded-md border border-dashed border-white/15" />
-            ),
-          )}
-        </div>
-
-        {/* Dealer button */}
-        {button && (
-          <div
-            className="absolute flex size-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-zinc-300 bg-white text-[10px] font-bold text-zinc-900 shadow-md transition-all duration-700"
-            style={at(onTable(seatAngle(button.seat, heroSeat, replay.maxSeats) - 0.32, 30, 27))}
-          >
-            D
-          </div>
-        )}
-
-        {/* Bets: slide from the seat, then to the pot when the street ends */}
-        {step.players.map((p, i) => {
-          const angle = seatAngle(p.seat, heroSeat, replay.maxSeats);
-          const seatPoint = onTable(angle, 41, 38);
-          const prevBet = prev?.players[i]?.bet ?? 0;
-          const flying = collecting && p.bet === 0 && prevBet > 0;
-          const pos = p.bet > 0 ? onTable(angle, 26, 23) : flying ? CENTER : seatPoint;
-          return (
-            <div
-              key={`bet-${p.seat}`}
-              className="pointer-events-none absolute flex -translate-x-1/2 -translate-y-1/2 items-center gap-1 transition-all duration-500 ease-out"
-              style={{ ...at(pos), opacity: p.bet > 0 ? 1 : 0 }}
-            >
-              <Chips />
-              <span className="rounded bg-black/55 px-1.5 text-[11px] font-semibold tabular-nums text-white">
-                {fmt(p.bet > 0 ? p.bet : prevBet)}
-              </span>
-            </div>
-          );
-        })}
-
-        {/* Winnings: from the pot to the winner */}
-        {step.players.map((p) => {
-          const angle = seatAngle(p.seat, heroSeat, replay.maxSeats);
-          const show = step.kind === 'payout' && p.won > 0;
-          return (
-            <div
-              key={`won-${p.seat}`}
-              className="pointer-events-none absolute flex -translate-x-1/2 -translate-y-1/2 items-center gap-1 transition-all duration-700 ease-out"
-              style={{ ...at(show ? onTable(angle, 26, 23) : CENTER), opacity: show ? 1 : 0 }}
-            >
-              <Chips />
-              <span className="rounded bg-emerald-600/90 px-1.5 text-[11px] font-semibold tabular-nums text-white">
-                +{fmt(p.won)}
-              </span>
-            </div>
-          );
-        })}
-
-        {emptySeats.map((seat) => (
-          <div
-            key={`empty-${seat}`}
-            className="absolute flex h-10 w-24 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-lg border border-dashed border-white/15 text-[10px] text-white/30"
-            style={at(onTable(seatAngle(seat, heroSeat, replay.maxSeats), 41, 38))}
-          >
-            Siège {seat}
-          </div>
-        ))}
-
-        {step.players.map((p) => (
-          <Seat
-            key={p.seat}
-            player={p}
-            point={onTable(seatAngle(p.seat, heroSeat, replay.maxSeats), 41, 38)}
-            active={step.activeSeat === p.seat}
-            showResult={step.kind === 'payout' || step.kind === 'showdown'}
-            fmt={fmt}
-          />
-        ))}
-      </div>
+      <ReplayTable replay={replay} index={index} unit={unit} />
 
       {/* Controls */}
       <div className="flex flex-col gap-3 border-t px-5 pb-4 pt-3">
@@ -451,41 +520,7 @@ function ReplayerView({
           </span>
         </div>
 
-        <div className="flex h-6 items-center gap-[3px]" role="group" aria-label="Progression">
-          {steps.map((s, i) => {
-            const style = stepStyle(s);
-            return (
-              <Fragment key={i}>
-                {i > 0 && s.kind !== 'action' && <span className="mx-1 h-6 w-0.5 shrink-0 rounded bg-foreground/25" />}
-                <div className="group relative flex h-6 min-w-[4px] flex-1 items-center">
-                  <button
-                    type="button"
-                    aria-label={s.message}
-                    onClick={() => setIndex(i)}
-                    className={cn(
-                      'h-2.5 w-full rounded-sm transition-all group-hover:h-4',
-                      i <= index ? style.color : 'bg-fill-secondary',
-                      i === index && 'h-4 ring-2 ring-primary ring-offset-1 ring-offset-elevated',
-                    )}
-                  />
-                  <div
-                    role="tooltip"
-                    className={cn(
-                      'glass-panel pointer-events-none absolute bottom-full z-20 mb-2 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-footnote opacity-0 transition-opacity group-hover:opacity-100',
-                      i < 3 ? 'left-0' : i > last - 3 ? 'right-0' : 'left-1/2 -translate-x-1/2',
-                    )}
-                  >
-                    <div className="flex items-center gap-1.5 font-semibold">
-                      <span className={cn('size-2 rounded-full', style.color)} />
-                      {style.label}
-                    </div>
-                    <div className="mt-0.5 text-muted-foreground">{s.message}</div>
-                  </div>
-                </div>
-              </Fragment>
-            );
-          })}
-        </div>
+        <StepTimeline steps={steps} index={index} onSelect={setIndex} />
         <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
           <div className="flex flex-wrap gap-1" role="group" aria-label="Rues">
             {STREETS.map((s) => {
@@ -499,7 +534,9 @@ function ReplayerView({
                   onClick={() => start !== undefined && setIndex(start)}
                   className={cn(
                     'h-7 rounded-full px-3 text-footnote font-medium transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/40 disabled:opacity-30',
-                    step.street === s.value ? 'bg-fill-secondary text-foreground' : 'text-muted-foreground hover:bg-fill-quaternary hover:text-foreground',
+                    step.street === s.value
+                      ? 'bg-fill-secondary text-foreground'
+                      : 'text-muted-foreground hover:bg-fill-quaternary hover:text-foreground',
                   )}
                 >
                   {s.label}
@@ -509,7 +546,14 @@ function ReplayerView({
           </div>
 
           <div className="flex items-center gap-1.5" role="group" aria-label="Lecture">
-            <Button variant="ghost" size="icon" onClick={onPrevHand} disabled={!onPrevHand} aria-label="Main précédente" title="Main précédente (↑)">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={onPrevHand}
+              disabled={!onPrevHand}
+              aria-label="Main précédente"
+              title="Main précédente (↑)"
+            >
               <SkipBack />
             </Button>
             <Button
@@ -541,7 +585,14 @@ function ReplayerView({
             >
               <ChevronRight />
             </Button>
-            <Button variant="ghost" size="icon" onClick={onNextHand} disabled={!onNextHand} aria-label="Main suivante" title="Main suivante (↓)">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={onNextHand}
+              disabled={!onNextHand}
+              aria-label="Main suivante"
+              title="Main suivante (↓)"
+            >
               <SkipForward />
             </Button>
           </div>
@@ -559,7 +610,14 @@ function ReplayerView({
             >
               <RotateCcw />
             </Button>
-            <Button variant="ghost" size="icon" onClick={onRandomHand} disabled={!onRandomHand} aria-label="Main au hasard" title="Main au hasard (filtres actifs)">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={onRandomHand}
+              disabled={!onRandomHand}
+              aria-label="Main au hasard"
+              title="Main au hasard (filtres actifs)"
+            >
               <Shuffle />
             </Button>
             <Button
@@ -598,7 +656,64 @@ const STREET_NAMES: Record<ReplayStreet, string> = {
   showdown: 'Showdown',
 };
 
-export function stepStyle(step: ReplayerStep): { color: string; label: string } {
+/** Progress bar: one segment per step, colored by action, street separators and a tooltip on hover. */
+export function StepTimeline({
+  steps,
+  index,
+  onSelect,
+  hideResults = false,
+}: {
+  steps: ReplayerStep[];
+  index: number;
+  onSelect: (index: number) => void;
+  hideResults?: boolean;
+}) {
+  const last = steps.length - 1;
+  return (
+    <div className="flex h-6 items-center gap-[3px]" role="group" aria-label="Progression">
+      {steps.map((s, i) => {
+        const style = stepStyle(s);
+        return (
+          <Fragment key={i}>
+            {i > 0 && s.kind !== 'action' && <span className="mx-1 h-6 w-0.5 shrink-0 rounded bg-foreground/25" />}
+            <div className="group relative flex h-6 min-w-[4px] flex-1 items-center">
+              <button
+                type="button"
+                aria-label={hideResults && s.kind === 'payout' ? 'Résultat masqué' : s.message}
+                onClick={() => onSelect(i)}
+                className={cn(
+                  'h-2.5 w-full rounded-sm transition-all group-hover:h-4',
+                  i <= index ? style.color : 'bg-fill-secondary',
+                  i === index && 'h-4 ring-2 ring-primary ring-offset-1 ring-offset-elevated',
+                )}
+              />
+              <div
+                role="tooltip"
+                className={cn(
+                  'glass-panel pointer-events-none absolute bottom-full z-20 mb-2 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-footnote opacity-0 transition-opacity group-hover:opacity-100',
+                  i < 3 ? 'left-0' : i > last - 3 ? 'right-0' : 'left-1/2 -translate-x-1/2',
+                )}
+              >
+                <div className="flex items-center gap-1.5 font-semibold">
+                  <span className={cn('size-2 rounded-full', style.color)} />
+                  {style.label}
+                </div>
+                <div className="mt-0.5 text-muted-foreground">
+                  {hideResults && s.kind === 'payout' ? 'Résultat masqué' : s.message}
+                </div>
+              </div>
+            </div>
+          </Fragment>
+        );
+      })}
+    </div>
+  );
+}
+
+export function stepStyle(step: ReplayerStep): {
+  color: string;
+  label: string;
+} {
   if (step.kind === 'init') return { color: 'bg-zinc-400', label: 'Distribution' };
   if (step.kind === 'street') return { color: 'bg-zinc-400', label: STREET_NAMES[step.street] };
   if (step.kind === 'showdown') return { color: 'bg-zinc-400', label: 'Abattage' };
@@ -618,7 +733,9 @@ export function stepStyle(step: ReplayerStep): { color: string; label: string } 
   }
 }
 
-const ratioFormat = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
+const ratioFormat = new Intl.NumberFormat('fr-FR', {
+  maximumFractionDigits: 1,
+});
 
 /** Total pot (bets in front included) and, when the hero must call, his pot odds. */
 export function PotBox({
@@ -640,11 +757,14 @@ export function PotBox({
         compact ? 'px-2 py-0.5' : 'px-3 py-1',
       )}
     >
-      <div className={cn('font-semibold text-amber-200', compact ? 'text-[11px]' : 'text-xs')}>Pot total : {fmt(total)}</div>
+      <div className={cn('font-semibold text-amber-200', compact ? 'text-[11px]' : 'text-xs')}>
+        Pot total : {fmt(total)}
+      </div>
       {odds && (
         <div className={cn('text-white/85', compact ? 'text-[10px]' : 'text-[11px]')}>
-          À payer {fmt(odds.toCall)} · Cote <span className="font-semibold text-white">1:{ratioFormat.format(odds.ratio)}</span>{' '}
-          ({ratioFormat.format(odds.equity)} %)
+          À payer {fmt(odds.toCall)} · Cote{' '}
+          <span className="font-semibold text-white">1:{ratioFormat.format(odds.ratio)}</span> (
+          {ratioFormat.format(odds.equity)} %)
         </div>
       )}
     </div>
@@ -705,7 +825,13 @@ export function Seat({ player: p, point, active, showResult, fmt, compact }: Sea
             {p.position}
           </span>
         )}
-        <div className={cn('truncate font-semibold', compact ? 'text-[11px]' : 'text-xs', p.isHero ? 'text-amber-300' : 'text-white')}>
+        <div
+          className={cn(
+            'truncate font-semibold',
+            compact ? 'text-[11px]' : 'text-xs',
+            p.isHero ? 'text-amber-300' : 'text-white',
+          )}
+        >
           {p.name}
         </div>
         <div className={cn('tabular-nums text-zinc-300', compact ? 'text-[11px]' : 'text-xs')}>

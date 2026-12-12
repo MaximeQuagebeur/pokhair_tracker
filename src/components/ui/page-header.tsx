@@ -24,7 +24,7 @@ function BackButton({ href, label, className }: { href: string; label: string; c
       aria-label={label}
       title={label}
       className={cn(
-        'flex size-9 shrink-0 items-center justify-center rounded-full bg-fill-tertiary text-foreground transition-colors hover:bg-fill-secondary focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/40 active:scale-95 max-md:size-10',
+        'flex size-9 shrink-0 items-center justify-center rounded-md border border-separator-strong bg-fill-quaternary text-foreground transition-colors hover:bg-fill-tertiary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 max-md:size-10',
         className,
       )}
     >
@@ -81,16 +81,28 @@ export function PageHeader({ title, subtitle, actions, back, children, className
         <div className="flex min-w-10 shrink-0 items-center justify-end gap-1.5">{actions}</div>
       </div>
 
-      <header className={cn('flex flex-col gap-4 max-md:gap-3', className)}>
+      <header className={cn('flex flex-col gap-3', className)}>
         <div className="drag flex items-center justify-between gap-4">
-          <div className="flex min-w-0 items-center gap-3">
-            {back && <BackButton href={back.href} label={back.label} className="max-md:hidden" />}
-            <div className="min-w-0">
+          <div className="min-w-0">
+            <div className="flex min-w-0 items-baseline gap-2">
+              {back && (
+                <>
+                  <Link
+                    href={back.href}
+                    className="shrink-0 text-large-title font-medium text-muted-foreground transition-colors hover:text-foreground max-md:hidden"
+                  >
+                    {back.label}
+                  </Link>
+                  <span aria-hidden className="text-large-title font-medium text-tertiary max-md:hidden">
+                    ›
+                  </span>
+                </>
+              )}
               <h1 ref={heading} className="truncate text-large-title">
                 {title}
               </h1>
-              {subtitle && <div className="mt-0.5 truncate text-subheadline text-muted-foreground">{subtitle}</div>}
             </div>
+            {subtitle && <div className="mt-0.5 truncate text-footnote text-muted-foreground">{subtitle}</div>}
           </div>
           {actions && <div className="flex shrink-0 items-center gap-2 max-md:hidden">{actions}</div>}
         </div>

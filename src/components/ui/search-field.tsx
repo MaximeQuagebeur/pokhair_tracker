@@ -25,7 +25,7 @@ export function SearchField({ value, onChange, placeholder, className }: SearchF
         enterKeyHint="search"
         autoComplete="off"
         spellCheck={false}
-        className="h-8 w-full rounded-full bg-fill-tertiary pl-8 pr-8 text-callout text-foreground transition-shadow placeholder:text-muted-foreground focus:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/40 max-md:h-10 max-md:pl-9 max-md:text-body [&::-webkit-search-cancel-button]:appearance-none"
+        className="h-8 w-full rounded-md border border-separator-strong bg-fill-quaternary pl-8 pr-8 text-callout text-foreground transition-shadow placeholder:text-muted-foreground focus:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/40 max-md:h-10 max-md:pl-9 max-md:text-body [&::-webkit-search-cancel-button]:appearance-none"
       />
       {value && (
         <button

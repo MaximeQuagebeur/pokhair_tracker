@@ -217,14 +217,14 @@ export function RangeTree(props: RangeTreeProps) {
           <button
             type="button"
             onClick={props.onCreateFolder}
-            className="inline-flex h-8 items-center justify-center gap-1.5 rounded-full bg-fill-tertiary text-footnote font-medium hover:bg-fill-secondary"
+            className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md bg-fill-tertiary text-footnote font-medium hover:bg-fill-secondary"
           >
             <Folder className="size-3.5" /> Dossier
           </button>
           <button
             type="button"
             onClick={() => props.onCreateRange(props.folderId ?? undefined)}
-            className="inline-flex h-8 items-center justify-center gap-1.5 rounded-full bg-primary text-footnote font-medium text-primary-foreground hover:bg-primary/90"
+            className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md bg-primary text-footnote font-medium text-primary-foreground hover:bg-primary/90"
           >
             <Plus className="size-3.5" /> Range
           </button>

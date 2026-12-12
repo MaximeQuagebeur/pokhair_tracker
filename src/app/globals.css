@@ -3,55 +3,51 @@
 @tailwind utilities;
 
 /*
- * Design tokens after the Apple Human Interface Guidelines: dynamic system colors (grouped backgrounds, labels,
- * fills, separators), system blue as the accent, green / red kept for gains / losses only.
- * Colors are RGB channels so Tailwind opacity modifiers work (`bg-primary/15`); colors that carry their own
- * alpha (separators, fills) are complete values.
+ * Design tokens: dense "pro tool" look (flat graphite surfaces, hairline separators, a single mint accent).
+ * Green / red stay reserved for gains / losses. Colors are RGB channels so Tailwind opacity modifiers work
+ * (`bg-primary/15`); colors that carry their own alpha (separators, fills) are complete values.
  */
 @layer base {
   :root {
     color-scheme: light;
-    --background: 242 242 247;
+    --background: 247 247 246;
     --card: 255 255 255;
     --elevated: 255 255 255;
-    --foreground: 29 29 31;
-    --muted-foreground: 110 110 115;
-    --tertiary-foreground: 165 165 170;
-    --primary: 0 122 255;
+    --foreground: 24 24 24;
+    --muted-foreground: 112 112 110;
+    --tertiary-foreground: 160 160 157;
+    --primary: 22 138 84;
     --primary-foreground: 255 255 255;
-    --positive: 36 138 61;
-    --negative: 215 0 21;
-    --warning: 201 52 0;
-    /* Opaque fills, for the legacy `secondary` / `muted` / `accent` utilities. */
-    --secondary: 233 233 238;
-    --muted: 238 238 242;
-    --accent: 229 229 234;
-    --separator: rgb(60 60 67 / 0.14);
-    --separator-strong: rgb(60 60 67 / 0.24);
-    --fill: rgb(120 120 128 / 0.2);
-    --fill-secondary: rgb(120 120 128 / 0.16);
-    --fill-tertiary: rgb(118 118 128 / 0.12);
-    --fill-quaternary: rgb(116 116 128 / 0.08);
-    /* Liquid Glass approximation: tint, edge highlight and shadow of the floating controls layer. */
-    --glass: 250 250 252;
-    --glass-alpha: 0.72;
-    --glass-edge: rgb(255 255 255 / 0.65);
-    --glass-shadow: 0 10px 34px rgb(0 0 0 / 0.1), 0 2px 6px rgb(0 0 0 / 0.06);
-    --sidebar: 236 236 241;
+    --positive: 22 138 84;
+    --negative: 205 52 52;
+    --warning: 180 110 0;
+    --secondary: 238 238 236;
+    --muted: 242 242 240;
+    --accent: 232 232 229;
+    --separator: rgb(0 0 0 / 0.08);
+    --separator-strong: rgb(0 0 0 / 0.14);
+    --fill: rgb(0 0 0 / 0.1);
+    --fill-secondary: rgb(0 0 0 / 0.075);
+    --fill-tertiary: rgb(0 0 0 / 0.05);
+    --fill-quaternary: rgb(0 0 0 / 0.03);
+    --glass: 255 255 255;
+    --glass-alpha: 0.92;
+    --glass-edge: rgb(0 0 0 / 0.08);
+    --glass-shadow: 0 8px 24px rgb(0 0 0 / 0.1);
+    --sidebar: 241 241 239;
     --thumb: 255 255 255;
-    --chart-net: 52 199 89;
-    --chart-ev: 255 149 0;
-    --chart-showdown: 0 122 255;
-    --chart-non-showdown: 255 59 48;
-    /* iOS text styles (phones). */
-    --fs-large-title: 2.125rem;
-    --fs-title-1: 1.75rem;
-    --fs-title-2: 1.375rem;
-    --fs-title-3: 1.25rem;
-    --fs-headline: 1.0625rem;
-    --fs-body: 1.0625rem;
-    --fs-callout: 1rem;
-    --fs-subheadline: 0.9375rem;
+    --chart-net: 22 160 96;
+    --chart-ev: 214 140 20;
+    --chart-showdown: 70 130 220;
+    --chart-non-showdown: 215 70 70;
+    --fs-large-title: 1.75rem;
+    --fs-title-1: 1.5rem;
+    --fs-title-2: 1.25rem;
+    --fs-title-3: 1.125rem;
+    --fs-headline: 1rem;
+    --fs-body: 1rem;
+    --fs-callout: 0.9375rem;
+    --fs-subheadline: 0.875rem;
     --fs-footnote: 0.8125rem;
     --fs-caption: 0.75rem;
     --fs-caption-2: 0.6875rem;
@@ -59,46 +55,47 @@
 
   .dark {
     color-scheme: dark;
-    --background: 0 0 0;
-    --card: 28 28 30;
-    --elevated: 44 44 46;
-    --foreground: 245 245 247;
-    --muted-foreground: 152 152 159;
-    --tertiary-foreground: 99 99 104;
-    --primary: 10 132 255;
-    --positive: 48 209 88;
-    --negative: 255 69 58;
-    --warning: 255 159 10;
-    --secondary: 44 44 46;
-    --muted: 38 38 40;
-    --accent: 50 50 54;
-    --separator: rgb(84 84 88 / 0.5);
-    --separator-strong: rgb(84 84 88 / 0.75);
-    --fill: rgb(120 120 128 / 0.36);
-    --fill-secondary: rgb(120 120 128 / 0.32);
-    --fill-tertiary: rgb(118 118 128 / 0.24);
-    --fill-quaternary: rgb(118 118 128 / 0.18);
-    --glass: 34 34 37;
-    --glass-alpha: 0.7;
-    --glass-edge: rgb(255 255 255 / 0.09);
-    --glass-shadow: 0 10px 34px rgb(0 0 0 / 0.5), 0 2px 6px rgb(0 0 0 / 0.3);
-    --sidebar: 22 22 24;
-    --thumb: 99 99 102;
-    --chart-net: 48 209 88;
-    --chart-ev: 255 159 10;
-    --chart-showdown: 10 132 255;
-    --chart-non-showdown: 255 69 58;
+    --background: 13 13 13;
+    --card: 20 20 20;
+    --elevated: 26 26 26;
+    --foreground: 236 236 236;
+    --muted-foreground: 138 138 138;
+    --tertiary-foreground: 92 92 92;
+    --primary: 158 222 184;
+    --primary-foreground: 10 26 17;
+    --positive: 98 205 140;
+    --negative: 240 104 104;
+    --warning: 230 180 80;
+    --secondary: 28 28 28;
+    --muted: 24 24 24;
+    --accent: 34 34 34;
+    --separator: rgb(255 255 255 / 0.07);
+    --separator-strong: rgb(255 255 255 / 0.12);
+    --fill: rgb(255 255 255 / 0.12);
+    --fill-secondary: rgb(255 255 255 / 0.085);
+    --fill-tertiary: rgb(255 255 255 / 0.06);
+    --fill-quaternary: rgb(255 255 255 / 0.035);
+    --glass: 22 22 22;
+    --glass-alpha: 0.96;
+    --glass-edge: rgb(255 255 255 / 0.08);
+    --glass-shadow: 0 10px 30px rgb(0 0 0 / 0.6);
+    --sidebar: 17 17 17;
+    --thumb: 44 44 44;
+    --chart-net: 98 205 140;
+    --chart-ev: 230 170 70;
+    --chart-showdown: 110 160 240;
+    --chart-non-showdown: 240 104 104;
   }
 
   /* macOS / desktop text styles, denser than iOS. */
   @media (min-width: 768px) {
     :root {
-      --fs-large-title: 1.75rem;
-      --fs-title-1: 1.375rem;
-      --fs-title-2: 1.1875rem;
-      --fs-title-3: 1rem;
-      --fs-headline: 0.875rem;
-      --fs-body: 0.875rem;
+      --fs-large-title: 1.375rem;
+      --fs-title-1: 1.25rem;
+      --fs-title-2: 1.0625rem;
+      --fs-title-3: 0.9375rem;
+      --fs-headline: 0.8125rem;
+      --fs-body: 0.8125rem;
       --fs-callout: 0.8125rem;
       --fs-subheadline: 0.8125rem;
       --fs-footnote: 0.75rem;
@@ -118,6 +115,7 @@
   body {
     @apply bg-background text-body text-foreground antialiased;
     font-family:
+      Inter,
       system-ui,
       -apple-system,
       BlinkMacSystemFont,
@@ -168,20 +166,25 @@
   /* Floating controls layer (sidebar, tab bar, toolbars, popovers): never used for content. */
   .glass {
     background-color: rgb(var(--glass) / var(--glass-alpha));
-    box-shadow: none;
+    border: 1px solid var(--separator);
+    backdrop-filter: blur(12px);
   }
 
   /* Thicker variant for panels carrying text and controls (menus, popovers). */
   .glass-panel {
-    background-color: rgb(var(--elevated) / 0.9);
+    background-color: rgb(var(--elevated));
     border: 1px solid var(--separator-strong);
-    box-shadow: 0 12px 28px rgb(0 0 0 / 0.28);
+    box-shadow: var(--glass-shadow);
   }
-  .dark .glass-panel {
-    box-shadow:
-      inset 0 0 0 1px var(--glass-edge),
-      0 14px 44px rgb(0 0 0 / 0.55),
-      0 2px 8px rgb(0 0 0 / 0.35);
+
+  /* Uppercase micro-labels: table headers, sidebar sections, panel titles. */
+  .label-caps {
+    font-size: 0.6875rem;
+    line-height: 1rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: rgb(var(--muted-foreground));
   }
 
   @media (prefers-reduced-transparency: reduce) {

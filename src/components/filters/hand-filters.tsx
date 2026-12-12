@@ -23,7 +23,10 @@ export function TagGlyph({ tag }: { tag: Pick<PlayerTag, 'color' | 'icon'> }) {
   const Icon = TAG_ICON_COMPONENTS[tag.icon];
   const color = TAG_COLORS[tag.color] ?? TAG_COLORS.gray;
   return (
-    <span className="flex size-5 shrink-0 items-center justify-center rounded-full" style={{ backgroundColor: color.bg, color: color.fg }}>
+    <span
+      className="flex size-5 shrink-0 items-center justify-center rounded-full"
+      style={{ backgroundColor: color.bg, color: color.fg }}
+    >
       <Icon className="size-3" strokeWidth={2.5} />
     </span>
   );
@@ -73,7 +76,11 @@ export function useHandFilters(tagging: ReturnType<typeof useHandTagging>, tag: 
         onClear: () => setFilter('startingHands', []),
         render: (inPanel) => (
           <div className={inPanel ? undefined : 'md:p-3'}>
-            <StartingHandsPicker fill={inPanel} value={filters.startingHands} onChange={(v) => setFilter('startingHands', v)} />
+            <StartingHandsPicker
+              fill={inPanel}
+              value={filters.startingHands}
+              onChange={(v) => setFilter('startingHands', v)}
+            />
           </div>
         ),
       },
@@ -95,8 +102,6 @@ export function useHandFilters(tagging: ReturnType<typeof useHandTagging>, tag: 
         ],
         onChange: (v) => setFilter('tag', v),
         display: 'chips',
-        // Nothing to filter on until a first tag exists.
-        hidden: tagging.tags.length === 0,
       }),
     ];
     const more: FilterDef[] = [

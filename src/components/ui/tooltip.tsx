@@ -23,7 +23,7 @@ function Bubble({ id, anchor, children }: { id?: string; anchor: DOMRect; childr
     <div
       id={id}
       role="tooltip"
-      className="glass-panel pointer-events-none fixed z-[70] w-max max-w-[18rem] -translate-x-1/2 rounded-lg px-3 py-2 text-left text-footnote font-normal normal-case leading-relaxed tracking-normal text-foreground"
+      className="glass-panel pointer-events-none fixed z-[70] w-max max-w-[18rem] -translate-x-1/2 rounded-md px-2.5 py-1.5 text-left text-footnote font-normal normal-case leading-relaxed tracking-normal text-foreground"
       style={{
         left: Math.min(Math.max(anchor.left + anchor.width / 2, edge), window.innerWidth - edge),
         ...(anchor.top < MIN_ROOM_ABOVE ? { top: anchor.bottom + GAP } : { bottom: window.innerHeight - anchor.top + GAP }),
@@ -117,7 +117,7 @@ export function InfoTip({ content }: { content: ReactNode }) {
           <div
             id={id}
             role="tooltip"
-            className="glass-panel fixed inset-x-4 bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] z-[70] animate-fade-in rounded-2xl p-4 text-left text-subheadline font-normal normal-case leading-relaxed tracking-normal text-foreground"
+            className="glass-panel fixed inset-x-4 bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] z-[70] animate-fade-in rounded-lg p-4 text-left text-subheadline font-normal normal-case leading-relaxed tracking-normal text-foreground"
           >
             {content}
           </div>,

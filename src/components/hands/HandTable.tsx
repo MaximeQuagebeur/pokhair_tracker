@@ -140,16 +140,16 @@ function SortHeader({ label, sortKey, sort, align = 'left' }: { label: ReactNode
 }
 
 function DesktopHandTable({ hands, selectedId, onSelect, opponentOf, tagsOf, onTag, sort }: TaggedProps & { onTag: (handId: string) => void }) {
-  const th = 'whitespace-nowrap px-2.5 py-2.5 font-semibold';
+  const th = 'whitespace-nowrap px-2.5 py-2';
   // Secondary columns leave narrow windows first (the opponent column of the player directory needs room too).
   const preflopCol = 'max-xl:hidden';
   const showdownCol = 'max-xl:hidden';
   const flopCol = opponentOf ? 'max-xl:hidden' : undefined;
   return (
     <div className="overflow-x-auto max-md:hidden">
-      <table className="w-full text-callout">
+      <table className="w-full text-footnote">
         <thead>
-          <tr className="border-b text-left text-caption text-muted-foreground">
+          <tr className="border-b text-left label-caps [&_th]:font-semibold">
             <th className={cn(th, 'pl-5')} aria-sort={sort?.key === 'date' ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
               <SortHeader label="Date" sortKey="date" sort={sort} />
             </th>

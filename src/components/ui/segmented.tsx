@@ -46,13 +46,13 @@ export function Segmented<T extends string>({
       role="radiogroup"
       aria-label={ariaLabel}
       onKeyDown={onKeyDown}
-      className={cn('relative grid shrink-0 rounded-full bg-fill-tertiary p-0.5', fill ? 'w-full' : 'w-fit', className)}
+      className={cn('relative grid shrink-0 rounded-md border border-separator-strong bg-fill-quaternary p-0.5', fill ? 'w-full' : 'w-fit', className)}
       style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }}
     >
       {found >= 0 && (
         <span
           aria-hidden
-          className="pointer-events-none absolute inset-y-0.5 left-0.5 rounded-full bg-[rgb(var(--thumb))] shadow-thumb transition-transform duration-300 ease-spring"
+          className="pointer-events-none absolute inset-y-0.5 left-0.5 rounded-[4px] bg-[rgb(var(--thumb))] shadow-thumb transition-transform duration-200 ease-spring"
           style={{ width: `calc((100% - 4px) / ${count})`, transform: `translateX(${index * 100}%)` }}
         />
       )}
@@ -71,7 +71,7 @@ export function Segmented<T extends string>({
             title={o.title}
             onClick={() => onChange(o.value)}
             className={cn(
-              'relative z-10 flex min-w-0 items-center justify-center gap-1.5 rounded-full px-3 font-medium transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/40',
+              'relative z-10 flex min-w-0 items-center justify-center gap-1.5 rounded-[4px] px-2.5 font-medium transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/40',
               size === 'sm' ? 'h-6 text-caption' : 'h-7 text-footnote max-md:h-8 max-md:text-subheadline',
               selected ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
             )}

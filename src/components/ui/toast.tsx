@@ -47,7 +47,7 @@ export function Toaster() {
       role="status"
       aria-live="polite"
       // Centered with margins, not a translate: the entrance animation animates `transform`.
-      className="glass pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] z-[80] mx-auto flex w-fit max-w-[calc(100vw-2rem)] animate-pop-in items-center gap-2 rounded-full px-4 py-2.5 text-subheadline font-medium md:bottom-8"
+      className="glass pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] z-[80] mx-auto flex w-fit max-w-[calc(100vw-2rem)] animate-pop-in items-center gap-2 rounded-md px-3.5 py-2 text-footnote shadow-[var(--glass-shadow)] font-medium md:bottom-8"
     >
       <Icon className={cn('size-[18px] shrink-0', current.tone === 'success' ? 'text-positive' : 'text-warning')} />
       <span className="truncate">{current.message}</span>

@@ -33,7 +33,7 @@ export function RoomSelect({ variant = 'sidebar', className }: { variant?: 'side
       onChange={setRoom}
       size={pill ? 'sm' : 'md'}
       align={pill ? 'end' : 'start'}
-      className={cn(!pill && 'h-8 w-full justify-start gap-2 rounded-lg bg-fill-quaternary px-2.5 [&>span:last-of-type]:flex-1 [&>span:last-of-type]:text-left', className)}
+      className={cn(!pill && 'h-9 w-full justify-start gap-2 rounded-md border border-separator-strong bg-fill-quaternary px-2.5 [&>span:last-of-type]:flex-1 [&>span:last-of-type]:text-left', className)}
     />
   );
 }

@@ -85,7 +85,7 @@ function StatsTable<R extends { key: string }>({ columns, rows, total, initialSo
     <div className="overflow-x-auto">
       <table className="w-full text-callout">
         <thead>
-          <tr className="border-b text-caption text-muted-foreground">
+          <tr className="border-b label-caps [&_th]:font-semibold">
             {columns.map((c, i) => {
               const active = sort.key === c.key;
               return (

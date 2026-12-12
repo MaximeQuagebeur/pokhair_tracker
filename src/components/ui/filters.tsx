@@ -57,17 +57,17 @@ const activeText = (f: FilterDef) => {
 
 const chipClass = (active: boolean, open = false) =>
   cn(
-    'inline-flex h-8 shrink-0 items-center rounded-full text-footnote font-medium transition-colors max-md:h-9 max-md:text-subheadline',
+    'inline-flex h-7 shrink-0 items-center rounded-md border text-footnote font-medium transition-colors max-md:h-9 max-md:text-subheadline',
     active
       ? 'bg-primary/[0.12] text-primary dark:bg-primary/20'
-      : 'bg-card text-foreground shadow-card hover:bg-fill-quaternary dark:bg-fill-tertiary dark:shadow-none dark:hover:bg-fill-secondary',
+      : 'border-separator-strong bg-fill-quaternary text-foreground hover:bg-fill-tertiary',
     open && !active && 'bg-fill-secondary dark:bg-fill-secondary',
   );
 const focusRing = 'focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/40';
 
 function CountBadge({ count }: { count: number }) {
   return (
-    <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-1 text-caption-2 font-semibold tabular-nums text-primary-foreground">
+    <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-[4px] bg-primary px-1 text-caption-2 font-semibold tabular-nums text-primary-foreground">
       {count}
     </span>
   );
@@ -94,7 +94,7 @@ function Chip({ def, open, onToggle, triggerRef }: ChipProps) {
         aria-label={active ? `${def.label} : ${activeText(def)}` : def.label}
         onClick={onToggle}
         className={cn(
-          'flex h-full min-w-0 items-center gap-1.5 rounded-full pl-3',
+          'flex h-full min-w-0 items-center gap-1.5 rounded-md pl-2.5',
           active ? 'pr-1' : 'pr-2.5',
           focusRing,
         )}
@@ -109,7 +109,10 @@ function Chip({ def, open, onToggle, triggerRef }: ChipProps) {
           onClick={() => clearFilter(def)}
           aria-label={`Retirer le filtre ${def.label}`}
           title="Retirer ce filtre"
-          className={cn('mr-1 flex size-6 shrink-0 items-center justify-center rounded-full hover:bg-primary/15', focusRing)}
+          className={cn(
+            'mr-0.5 flex size-5 shrink-0 items-center justify-center rounded-[4px] hover:bg-primary/15',
+            focusRing,
+          )}
         >
           <X className="size-3.5" strokeWidth={2.5} />
         </button>
@@ -155,7 +158,15 @@ function FilterChip({ def }: { def: FilterDef }) {
 export function ChoiceControl<T extends string>({ def }: { def: ChoiceFilter<T> }) {
   const display = def.display ?? (def.options.length <= 4 ? 'segmented' : 'chips');
   if (display === 'segmented') {
-    return <Segmented fill aria-label={def.label} value={def.value} options={def.options} onChange={(v) => def.onChange(v)} />;
+    return (
+      <Segmented
+        fill
+        aria-label={def.label}
+        value={def.value}
+        options={def.options}
+        onChange={(v) => def.onChange(v)}
+      />
+    );
   }
   return (
     <div role="radiogroup" aria-label={def.label} className="flex flex-wrap gap-1.5">
@@ -169,7 +180,7 @@ export function ChoiceControl<T extends string>({ def }: { def: ChoiceFilter<T> 
             aria-checked={on}
             onClick={() => def.onChange(o.value)}
             className={cn(
-              'inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-footnote font-medium transition-colors max-md:h-9 max-md:text-subheadline',
+              'inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-footnote font-medium transition-colors max-md:h-9 max-md:text-subheadline',
               on ? 'bg-primary text-primary-foreground' : 'bg-fill-tertiary text-foreground hover:bg-fill-secondary',
               focusRing,
             )}
@@ -189,7 +200,11 @@ function FilterSection({ def }: { def: FilterDef }) {
       <div className="flex min-h-5 items-center justify-between gap-2">
         <h3 className="text-footnote font-semibold text-muted-foreground">{def.label}</h3>
         {isFilterActive(def) && (
-          <button type="button" onClick={() => clearFilter(def)} className="rounded text-footnote text-primary hover:underline">
+          <button
+            type="button"
+            onClick={() => clearFilter(def)}
+            className="rounded text-footnote text-primary hover:underline"
+          >
             Effacer
           </button>
         )}
@@ -229,6 +244,97 @@ function MoreFilters({ defs }: { defs: FilterDef[] }) {
         </Popover>
       )}
     </>
+  );
+}
+
+/** Labelled field of a filter grid: caption above, full-width trigger showing the current value. */
+function FilterField({ def }: { def: FilterDef }) {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => setOpen(false), []);
+  const active = isFilterActive(def);
+  const Icon = def.icon;
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <span className="label-caps !text-[10px] !leading-3">{def.label}</span>
+      <div
+        className={cn(
+          'flex h-8 min-w-0 items-center rounded-md border text-footnote transition-colors',
+          active
+            ? 'border-primary/40 bg-primary/[0.1] text-primary'
+            : 'border-separator-strong bg-fill-quaternary hover:bg-fill-tertiary',
+          open && !active && 'bg-fill-tertiary',
+        )}
+      >
+        <button
+          ref={trigger}
+          type="button"
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          aria-label={`${def.label} : ${active ? activeText(def) : 'tous'}`}
+          onClick={() => setOpen((o) => !o)}
+          className={cn(
+            'flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-md pl-2',
+            active ? 'pr-1' : 'pr-2',
+            focusRing,
+          )}
+        >
+          {Icon && <Icon className="size-3.5 shrink-0 opacity-70" />}
+          <span className={cn('min-w-0 flex-1 truncate text-left', !active && 'text-muted-foreground')}>
+            {active ? activeText(def) : 'Tous'}
+          </span>
+          {!active && <ChevronDown className="size-3.5 shrink-0 opacity-50" />}
+        </button>
+        {active && (
+          <button
+            type="button"
+            onClick={() => clearFilter(def)}
+            aria-label={`Retirer le filtre ${def.label}`}
+            title="Retirer ce filtre"
+            className={cn(
+              'mr-1 flex size-5 shrink-0 items-center justify-center rounded-[4px] hover:bg-primary/15',
+              focusRing,
+            )}
+          >
+            <X className="size-3.5" strokeWidth={2.5} />
+          </button>
+        )}
+      </div>
+      {open && (
+        <Popover
+          anchorRef={trigger}
+          title={def.label}
+          onClose={close}
+          className={def.kind === 'custom' ? def.popoverClassName : undefined}
+        >
+          {def.kind === 'choice' ? (
+            <MenuList
+              label={def.label}
+              options={def.options}
+              value={def.value}
+              onSelect={(v) => {
+                def.onChange(v);
+                close();
+              }}
+            />
+          ) : (
+            def.render(false)
+          )}
+        </Popover>
+      )}
+    </div>
+  );
+}
+
+/** Desktop side panels: every filter as a labelled field, two per row. */
+export function FilterGrid({ filters, className }: { filters: FilterDef[]; className?: string }) {
+  const shown = filters.filter((f) => !f.hidden || isFilterActive(f));
+  return (
+    <div role="group" aria-label="Filtres" className={cn('grid grid-cols-2 gap-x-2 gap-y-2', className)}>
+      {shown.map((f) => (
+        <FilterField key={f.id} def={f} />
+      ))}
+    </div>
   );
 }
 

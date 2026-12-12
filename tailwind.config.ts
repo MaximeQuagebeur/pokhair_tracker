@@ -62,14 +62,16 @@ const config: Config = {
         'caption-2': textStyle('caption-2', '1.25', '0.01em'),
       },
       borderRadius: {
-        lg: '0.625rem',
-        md: '0.5rem',
-        sm: '0.375rem',
+        '2xl': '0.625rem',
+        xl: '0.5rem',
+        lg: '0.4375rem',
+        md: '0.375rem',
+        sm: '0.25rem',
       },
       boxShadow: {
-        card: '0 1px 2px rgb(0 0 0 / 0.04), 0 0 0 1px rgb(0 0 0 / 0.03)',
+        card: 'none',
         raised: '0 4px 16px rgb(0 0 0 / 0.08), 0 1px 3px rgb(0 0 0 / 0.06)',
-        thumb: '0 3px 8px rgb(0 0 0 / 0.12), 0 3px 1px rgb(0 0 0 / 0.04), 0 0 0 0.5px rgb(0 0 0 / 0.04)',
+        thumb: '0 1px 2px rgb(0 0 0 / 0.2), 0 0 0 1px var(--separator)',
       },
       transitionTimingFunction: {
         spring: 'cubic-bezier(0.32, 0.72, 0, 1)',

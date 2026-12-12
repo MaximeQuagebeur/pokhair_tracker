@@ -140,6 +140,23 @@ describe('hand record replayer fields', () => {
     expect(search({ lastN: 1, sortDir: 'asc' })).toEqual([foldTo3Bet]);
   });
 
+  it('searches by hand ID, starting hand, player and table', () => {
+    const all = [simple, foldTo3Bet, allIn];
+    const search = (query: string, patch: Partial<typeof DEFAULT_HAND_SEARCH> = {}) =>
+      searchHands(all, { ...DEFAULT_HAND_SEARCH, ...patch, query }).map((h) => h.id);
+    const simpleClass = handClass(simple.heroCards)!;
+    expect(search(simpleClass)).toEqual([simple.id]);
+    expect(search(simpleClass.toLowerCase())).toEqual([simple.id]);
+    // Without the suit letter both suited and offsuit hands match.
+    expect(search(handClass(foldTo3Bet.heroCards)!.slice(0, 2))).toContain(foldTo3Bet.id);
+    expect(search(simple.table.toUpperCase())).toHaveLength(all.filter((h) => h.table === simple.table).length);
+    const opponent = allIn.opponents?.[0]?.name;
+    if (opponent) expect(search(opponent)).toContain(allIn.id);
+    expect(search('zzzzz')).toEqual([]);
+    // A hand ID ignores the other filters.
+    expect(search(`#${allIn.id}`, { result: 'won' })).toEqual([allIn.id]);
+  });
+
   it('filters by tag', () => {
     const all = [simple, foldTo3Bet, allIn];
     const tagsByHand = new Map([
