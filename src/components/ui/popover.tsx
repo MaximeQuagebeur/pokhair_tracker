@@ -33,8 +33,7 @@ interface PopoverProps {
 }
 
 /**
- * Transient panel anchored to its trigger, closed by a press outside or Escape. Phones get a bottom sheet instead
- * (the HIG avoid popovers in compact widths).
+ * Transient panel anchored to its trigger, closed by a press outside or Escape.
  */
 export function Popover(props: PopoverProps) {
   // Popovers only open after an interaction, so the viewport is known.
@@ -122,7 +121,7 @@ function AnchoredPanel({ anchorRef, onClose, title, children, align = 'start', c
       // Measured before being placed: transparent rather than `visibility: hidden`, which would refuse the focus.
       style={position?.style ?? { opacity: 0, pointerEvents: 'none', top: 0, left: 0 }}
       className={cn(
-        'glass-panel fixed z-[70] overflow-y-auto overscroll-contain rounded-xl text-foreground outline-none animate-pop-in',
+        'glass-panel fixed z-[70] overflow-y-auto overscroll-contain rounded-md text-foreground outline-none animate-pop-in',
         position?.above ? 'origin-bottom' : 'origin-top',
         className,
       )}

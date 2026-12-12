@@ -168,22 +168,14 @@
   /* Floating controls layer (sidebar, tab bar, toolbars, popovers): never used for content. */
   .glass {
     background-color: rgb(var(--glass) / var(--glass-alpha));
-    -webkit-backdrop-filter: blur(28px) saturate(180%);
-    backdrop-filter: blur(28px) saturate(180%);
-    box-shadow:
-      inset 0 0 0 1px var(--glass-edge),
-      var(--glass-shadow);
+    box-shadow: none;
   }
 
   /* Thicker variant for panels carrying text and controls (menus, popovers). */
   .glass-panel {
     background-color: rgb(var(--elevated) / 0.9);
-    -webkit-backdrop-filter: blur(32px) saturate(190%);
-    backdrop-filter: blur(32px) saturate(190%);
-    box-shadow:
-      inset 0 0 0 1px var(--glass-edge),
-      0 14px 44px rgb(0 0 0 / 0.16),
-      0 2px 8px rgb(0 0 0 / 0.08);
+    border: 1px solid var(--separator-strong);
+    box-shadow: 0 12px 28px rgb(0 0 0 / 0.28);
   }
   .dark .glass-panel {
     box-shadow:

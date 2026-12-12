@@ -76,7 +76,7 @@ export function Segmented<T extends string>({
               selected ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
             )}
           >
-            <span className="truncate">{o.label}</span>
+            <span className="inline-flex min-w-0 items-center justify-center gap-1.5 whitespace-nowrap">{o.label}</span>
           </button>
         );
       })}

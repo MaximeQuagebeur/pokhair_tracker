@@ -12,6 +12,7 @@ interface RangeTreeProps {
   nodes: RangeNode[];
   selectedId: string | null;
   folderId: string | null;
+  readOnly?: boolean;
   onSelect: (id: string) => void;
   onFolder: (id: string) => void;
   onToggle: (id: string) => void;
@@ -58,6 +59,7 @@ function RangeTreeNode({
   }, [editing]);
 
   const dragOver = (event: DragEvent) => {
+    if (props.readOnly) return;
     if (!props.draggingId || props.draggingId === node.id) return;
     event.preventDefault();
     const rect = event.currentTarget.getBoundingClientRect();
@@ -67,6 +69,7 @@ function RangeTreeNode({
   const clear = () => setDropMode(null);
   const drop = (event: DragEvent) => {
     event.preventDefault();
+    if (props.readOnly) return clear();
     if (!props.draggingId || props.draggingId === node.id) return clear();
     props.onDrop(props.draggingId, dropMode === 'into' ? node.id : parentId, dropMode === 'before' ? node.id : undefined);
     props.setDraggingId(null);
@@ -91,8 +94,12 @@ function RangeTreeNode({
         role="treeitem"
         aria-expanded={isFolder ? open : undefined}
         aria-selected={selected || undefined}
-        draggable={!editing}
+        draggable={!editing && !props.readOnly}
         onDragStart={(event) => {
+          if (props.readOnly) {
+            event.preventDefault();
+            return;
+          }
           event.dataTransfer.effectAllowed = 'move';
           event.dataTransfer.setData('text/plain', node.id);
           props.setDraggingId(node.id);
@@ -164,21 +171,23 @@ function RangeTreeNode({
             className={cn('min-w-0 flex-1 truncate text-footnote', isFolder && 'font-semibold', !color && 'text-foreground')}
             onDoubleClick={(event) => {
               event.stopPropagation();
-              props.onRenameStart(node.id);
+              if (!props.readOnly) props.onRenameStart(node.id);
             }}
           >
             {node.name}
           </span>
         )}
         {isFolder && <span className="text-caption-2 tabular-nums text-muted-foreground">{folderCount(node)}</span>}
-        <ActionMenu
-          label={`Actions de ${node.name}`}
-          actions={actions}
-          palette={{ colors: NODE_COLORS, value: node.color, onChange: (color) => props.onColor(node.id, color) }}
-          className="!size-7 !bg-transparent text-muted-foreground opacity-0 hover:!bg-fill-tertiary group-hover:opacity-100 max-md:opacity-100"
-        >
-          <Ellipsis className="size-4" />
-        </ActionMenu>
+        {!props.readOnly && (
+          <ActionMenu
+            label={`Actions de ${node.name}`}
+            actions={actions}
+            palette={{ colors: NODE_COLORS, value: node.color, onChange: (color) => props.onColor(node.id, color) }}
+            className="!size-7 !bg-transparent text-muted-foreground opacity-0 hover:!bg-fill-tertiary group-hover:opacity-100 max-md:opacity-100"
+          >
+            <Ellipsis className="size-4" />
+          </ActionMenu>
+        )}
       </div>
       {isFolder && open && node.kids.filter((child) => matches(child, query)).map((child) => (
         <RangeTreeNode
@@ -203,22 +212,24 @@ export function RangeTree(props: RangeTreeProps) {
 
   return (
     <div className="flex h-auto min-h-0 flex-col gap-3 md:max-h-[calc(var(--range-grid-height)-1.5rem)]">
-      <div className="grid grid-cols-2 gap-2">
-        <button
-          type="button"
-          onClick={props.onCreateFolder}
-          className="inline-flex h-8 items-center justify-center gap-1.5 rounded-full bg-fill-tertiary text-footnote font-medium hover:bg-fill-secondary"
-        >
-          <Folder className="size-3.5" /> Dossier
-        </button>
-        <button
-          type="button"
-          onClick={() => props.onCreateRange(props.folderId ?? undefined)}
-          className="inline-flex h-8 items-center justify-center gap-1.5 rounded-full bg-primary text-footnote font-medium text-primary-foreground hover:bg-primary/90"
-        >
-          <Plus className="size-3.5" /> Range
-        </button>
-      </div>
+      {!props.readOnly && (
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={props.onCreateFolder}
+            className="inline-flex h-8 items-center justify-center gap-1.5 rounded-full bg-fill-tertiary text-footnote font-medium hover:bg-fill-secondary"
+          >
+            <Folder className="size-3.5" /> Dossier
+          </button>
+          <button
+            type="button"
+            onClick={() => props.onCreateRange(props.folderId ?? undefined)}
+            className="inline-flex h-8 items-center justify-center gap-1.5 rounded-full bg-primary text-footnote font-medium text-primary-foreground hover:bg-primary/90"
+          >
+            <Plus className="size-3.5" /> Range
+          </button>
+        </div>
+      )}
       <SearchField value={query} onChange={setQuery} placeholder="Chercher une range" />
       <div
         role="tree"

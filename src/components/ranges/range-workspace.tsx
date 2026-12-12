@@ -8,6 +8,7 @@ import {
   Copy,
   Download,
   Eraser,
+  Eye,
   FolderPlus,
   Grid3x3,
   Import,
@@ -147,6 +148,7 @@ function usageOfCategory(library: RangeLibrary, id: string) {
 export function RangeWorkspace() {
   const [library, setLibrary] = useState<RangeLibrary>(() => cloneRange(DEFAULT_RANGE_LIBRARY));
   const [ui, setUi] = useState<RangeUi>(() => cloneRange(DEFAULT_RANGE_UI));
+  const [mode, setMode] = useState<'edit' | 'read'>('edit');
   const [loaded, setLoaded] = useState(false);
   const [storageReady, setStorageReady] = useState(false);
   const [saveState, setSaveState] = useState<'saved' | 'saving' | 'error'>('saved');
@@ -535,6 +537,7 @@ export function RangeWorkspace() {
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || (event.target instanceof HTMLElement && event.target.closest('[data-dialog]'))) return;
       if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement) return;
+      if (mode === 'read') return;
       const key = event.key.toLowerCase();
       const mod = event.ctrlKey || event.metaKey;
       if (mod && key === 'z') {
@@ -835,12 +838,16 @@ export function RangeWorkspace() {
         subtitle={`${counts.ranges} range${counts.ranges > 1 ? 's' : ''} · ${counts.folders} dossier${counts.folders > 1 ? 's' : ''}`}
         actions={
           <>
-            <Button variant="gray" size="icon" onClick={() => applyHistory(undo, redo, 'before')} disabled={!undo.length} aria-label="Annuler" title="Annuler (⌘/Ctrl Z)">
-              <Undo2 />
-            </Button>
-            <Button variant="gray" size="icon" onClick={() => applyHistory(redo, undo, 'after')} disabled={!redo.length} aria-label="Rétablir" title="Rétablir (⌘/Ctrl Y)">
-              <Redo2 />
-            </Button>
+            {mode === 'edit' && (
+              <>
+                <Button variant="gray" size="icon" onClick={() => applyHistory(undo, redo, 'before')} disabled={!undo.length} aria-label="Annuler" title="Annuler (⌘/Ctrl Z)">
+                  <Undo2 />
+                </Button>
+                <Button variant="gray" size="icon" onClick={() => applyHistory(redo, undo, 'after')} disabled={!redo.length} aria-label="Rétablir" title="Rétablir (⌘/Ctrl Y)">
+                  <Redo2 />
+                </Button>
+              </>
+            )}
             <ActionMenu
               label="Exporter"
               actions={[
@@ -851,9 +858,21 @@ export function RangeWorkspace() {
             >
               <Download />
             </ActionMenu>
-            <Button variant="gray" size="icon" onClick={() => importInput.current?.click()} aria-label="Importer" title="Restaurer une sauvegarde JSON ou RANGES.html">
-              <Import />
-            </Button>
+            {mode === 'edit' && (
+              <Button variant="gray" size="icon" onClick={() => importInput.current?.click()} aria-label="Importer" title="Restaurer une sauvegarde JSON ou RANGES.html">
+                <Import />
+              </Button>
+            )}
+            <Segmented
+              aria-label="Mode ranges"
+              size="sm"
+              value={mode}
+              options={[
+                { value: 'read', label: <><Eye className="size-3.5" /> Lecture</> },
+                { value: 'edit', label: <><Pencil className="size-3.5" /> Édition</> },
+              ]}
+              onChange={setMode}
+            />
           </>
         }
       />
@@ -869,7 +888,12 @@ export function RangeWorkspace() {
         }}
       />
 
-      <div className="grid items-start gap-4 md:grid-cols-[240px_minmax(0,1fr)] 2xl:grid-cols-[260px_minmax(0,1fr)_320px]">
+      <div className={cn(
+        'grid items-start gap-4',
+        mode === 'read'
+          ? 'md:grid-cols-[240px_minmax(0,1fr)] 2xl:grid-cols-[260px_minmax(0,1fr)]'
+          : 'md:grid-cols-[240px_minmax(0,1fr)] 2xl:grid-cols-[260px_minmax(0,1fr)_320px]',
+      )}>
         <Card
           className="min-h-[120px] overflow-hidden p-3 md:max-h-[var(--range-grid-height)] 2xl:sticky 2xl:top-5"
           style={gridHeight ? ({ '--range-grid-height': `${gridHeight}px` } as CSSProperties) : undefined}
@@ -878,6 +902,7 @@ export function RangeWorkspace() {
             nodes={library.tree}
             selectedId={ui.selectedId}
             folderId={ui.folderId}
+            readOnly={mode === 'read'}
             onSelect={selectRange}
             onFolder={setFolder}
             onToggle={toggleFolder}
@@ -904,25 +929,32 @@ export function RangeWorkspace() {
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-caption font-semibold text-muted-foreground">{rangePath(library.tree, selected.node.id).join(' › ') || 'Racine'}</p>
-                  <button
-                    type="button"
-                    onDoubleClick={() => startRename(selected.node.id)}
-                    onClick={() => startRename(selected.node.id)}
-                    className="max-w-full truncate text-title-2 text-left hover:text-primary"
-                    title="Renommer"
-                  >
-                    {selectedName}
-                  </button>
+                  {mode === 'read' ? (
+                    <p className="max-w-full truncate text-title-2">{selectedName}</p>
+                  ) : (
+                    <button
+                      type="button"
+                      onDoubleClick={() => startRename(selected.node.id)}
+                      onClick={() => startRename(selected.node.id)}
+                      className="max-w-full truncate text-title-2 text-left hover:text-primary"
+                      title="Renommer"
+                    >
+                      {selectedName}
+                    </button>
+                  )}
                 </div>
-                <div className="flex gap-2">
-                  <Button variant="gray" size="sm" onClick={() => startRename(selected.node.id)}>Renommer</Button>
-                  <Button variant="gray" size="sm" onClick={() => duplicate(selected.node.id)}>Dupliquer</Button>
-                </div>
+                {mode === 'edit' && (
+                  <div className="flex gap-2">
+                    <Button variant="gray" size="sm" onClick={() => startRename(selected.node.id)}>Renommer</Button>
+                    <Button variant="gray" size="sm" onClick={() => duplicate(selected.node.id)}>Dupliquer</Button>
+                  </div>
+                )}
               </div>
               <div ref={rangeGridPanel} className="flex justify-center">
                 <RangeGrid
                   library={library}
                   data={selectedData}
+                  readOnly={mode === 'read'}
                   anchor={anchor}
                   onPaint={paint}
                   onStrokeStart={strokeStart}
@@ -962,9 +994,11 @@ export function RangeWorkspace() {
                   </span>
                 ))}
               </div>
-              <p className="text-center text-caption text-tertiary">
-                Glissez pour peindre · clic droit ou Alt pour effacer · Maj + clic pour un rectangle
-              </p>
+              {mode === 'edit' && (
+                <p className="text-center text-caption text-tertiary">
+                  Glissez pour peindre · clic droit ou Alt pour effacer · Maj + clic pour un rectangle
+                </p>
+              )}
             </Card>
           ) : (
             <Card>
@@ -976,6 +1010,7 @@ export function RangeWorkspace() {
           )}
         </div>
 
+        {mode === 'edit' && (
         <aside className="flex flex-col gap-3 md:col-span-2 2xl:col-span-1">
           <Section title="Pinceau">
             <Segmented
@@ -1177,6 +1212,7 @@ export function RangeWorkspace() {
             <CircleHelp className="size-4" /> Aide et raccourcis
           </button>
         </aside>
+        )}
       </div>
 
       <div className="flex items-center gap-2 text-caption text-muted-foreground">
