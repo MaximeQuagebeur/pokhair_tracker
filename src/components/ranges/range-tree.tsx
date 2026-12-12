@@ -202,7 +202,7 @@ export function RangeTree(props: RangeTreeProps) {
   const filtered = useMemo(() => props.nodes.filter((node) => matches(node, normalized)), [props.nodes, normalized]);
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3">
+    <div className="flex h-auto min-h-0 flex-col gap-3 md:max-h-[calc(var(--range-grid-height)-1.5rem)]">
       <div className="grid grid-cols-2 gap-2">
         <button
           type="button"

@@ -159,9 +159,7 @@ export function RangeWorkspace() {
   const [textCategory, setTextCategory] = useState('raise');
   const [textDraft, setTextDraft] = useState('');
   const [textError, setTextError] = useState('');
-  const [editorHeight, setEditorHeight] = useState<number | null>(null);
   const [gridHeight, setGridHeight] = useState(0);
-  const editorPanel = useRef<HTMLDivElement>(null);
   const rangeGridPanel = useRef<HTMLDivElement>(null);
   const anchor = useRef<number | null>(null);
   const importInput = useRef<HTMLInputElement>(null);
@@ -243,15 +241,7 @@ export function RangeWorkspace() {
 
   const selected = ui.selectedId ? findRangeNode(library.tree, ui.selectedId) : null;
   const selectedData = ui.selectedId ? library.data[ui.selectedId] ?? null : null;
-  useEffect(() => {
-    const element = editorPanel.current;
-    if (!element) return;
-    const update = () => setEditorHeight(Math.ceil(element.getBoundingClientRect().height));
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [loaded, ui.selectedId]);
+
 
   useEffect(() => {
     const element = rangeGridPanel.current;
@@ -853,13 +843,8 @@ export function RangeWorkspace() {
 
       <div className="grid items-start gap-4 md:grid-cols-[240px_minmax(0,1fr)] 2xl:grid-cols-[260px_minmax(0,1fr)_320px]">
         <Card
-          className="min-h-[360px] p-3 md:h-[var(--range-editor-height)] md:min-h-[var(--range-grid-height)] 2xl:sticky 2xl:top-5"
-          style={
-            {
-              ...(editorHeight ? ({ '--range-editor-height': `${editorHeight}px` } as CSSProperties) : {}),
-              ...(gridHeight ? ({ '--range-grid-height': `${gridHeight}px` } as CSSProperties) : {}),
-            } as CSSProperties
-          }
+          className="min-h-[120px] overflow-hidden p-3 md:max-h-[var(--range-grid-height)] 2xl:sticky 2xl:top-5"
+          style={gridHeight ? ({ '--range-grid-height': `${gridHeight}px` } as CSSProperties) : undefined}
         >
           <RangeTree
             nodes={library.tree}
@@ -887,7 +872,7 @@ export function RangeWorkspace() {
 
         <div className="flex min-w-0 flex-col gap-3">
           {selected ? (
-            <Card ref={editorPanel} className="flex flex-col gap-4 overflow-hidden p-4">
+            <Card className="flex flex-col gap-4 overflow-hidden p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-caption font-semibold text-muted-foreground">{rangePath(library.tree, selected.node.id).join(' › ') || 'Racine'}</p>
@@ -954,7 +939,7 @@ export function RangeWorkspace() {
               </p>
             </Card>
           ) : (
-            <Card ref={editorPanel}>
+            <Card>
               <EmptyState icon={Grid3x3} title="Aucune range ouverte" description="Créez un dossier puis une range, ou ouvrez une range depuis l’arborescence.">
                 <Button variant="gray" onClick={() => create('d', ui.folderId ?? undefined)}><FolderPlus />Nouveau dossier</Button>
                 <Button variant="prominent" onClick={() => create('r', ui.folderId ?? undefined)}><Grid3x3 />Nouvelle range</Button>
