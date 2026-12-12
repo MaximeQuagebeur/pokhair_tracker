@@ -18,6 +18,7 @@ import { isBetclicHistory, parseBetclicFile } from './poker/betclic-parser';
 import { playerKey } from './poker/players';
 import { parseWinamaxFile } from './poker/winamax-parser';
 import type { HandRecord, HandText, Room, TournamentRecord } from './poker/types';
+import type { RangeLibraryRecord, RangeUiRecord } from './ranges/types';
 
 export interface FileRecord {
   path: string;
@@ -37,6 +38,8 @@ class PokhairDB extends Dexie {
   playerTags!: Table<PlayerTag, string>;
   handTags!: Table<HandTag, string>;
   handTagLinks!: Table<HandTagLink, string>;
+  rangeLibraries!: Table<RangeLibraryRecord, string>;
+  rangeUis!: Table<RangeUiRecord, string>;
 
   constructor() {
     super('pokhair');
@@ -119,10 +122,26 @@ class PokhairDB extends Dexie {
       .upgrade(async (tx) => {
         await tx.table('files').clear();
       });
+    // v13 adds the Ranges workspace. These are independent user documents: do not re-parse hand histories.
+    this.version(13).stores({ rangeLibraries: 'id, updatedAt', rangeUis: 'id, updatedAt' });
   }
 }
 
 export const db = new PokhairDB();
+
+/** Ranges are one local library plus a separately persisted UI cursor, so repainting a grid does not rewrite UI state. */
+export async function loadRangeWorkspace() {
+  const [library, ui] = await Promise.all([db.rangeLibraries.get('main'), db.rangeUis.get('main')]);
+  return { library: library ?? null, ui: ui ?? null };
+}
+
+export async function saveRangeLibrary(record: RangeLibraryRecord) {
+  await db.rangeLibraries.put(record);
+}
+
+export async function saveRangeUi(record: RangeUiRecord) {
+  await db.rangeUis.put(record);
+}
 
 const sameRecord = (a: unknown, b: unknown) => a !== undefined && JSON.stringify(a) === JSON.stringify(b);
 

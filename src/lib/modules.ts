@@ -1,4 +1,4 @@
-import { BookUser, ChartLine, Crosshair, ListVideo, SearchCheck, Settings, type LucideIcon } from 'lucide-react';
+import { BookUser, ChartLine, Crosshair, Grid3x3, ListVideo, SearchCheck, Settings, type LucideIcon } from 'lucide-react';
 
 export interface AppModule {
   href: string;
@@ -13,6 +13,7 @@ export const MODULES: AppModule[] = [
   { href: '/dashboard', label: 'Statistiques', icon: ChartLine, enabled: true },
   { href: '/hands', label: 'Mains', icon: ListVideo, enabled: true },
   { href: '/players', label: 'Répertoire', icon: BookUser, enabled: true },
+  { href: '/ranges', label: 'Ranges', icon: Grid3x3, enabled: true },
   { href: '/leakfinder', label: 'Leakfinder', icon: SearchCheck, enabled: false },
   { href: '/hud', label: 'HUD', icon: Crosshair, enabled: false },
 ];

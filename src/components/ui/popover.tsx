@@ -300,10 +300,12 @@ interface ActionMenuProps {
   children: ReactNode;
   className?: string;
   align?: 'start' | 'end';
+  /** Optional inline palette, kept in the same menu (no cascading popover). */
+  palette?: { colors: string[]; value?: string; onChange: (color: string) => void };
 }
 
 /** Pull-down button: a menu of actions (More menu). */
-export function ActionMenu({ label, actions, children, className, align = 'end' }: ActionMenuProps) {
+export function ActionMenu({ label, actions, children, className, align = 'end', palette }: ActionMenuProps) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const close = useCallback(() => setOpen(false), []);
@@ -330,6 +332,41 @@ export function ActionMenu({ label, actions, children, className, align = 'end' 
             data-autofocus
             className="flex min-w-[14rem] flex-col p-1.5 outline-none max-md:min-w-0 max-md:overflow-hidden max-md:rounded-xl max-md:bg-fill-quaternary max-md:p-0"
           >
+            {palette && (
+              <div className="mb-1 flex flex-wrap gap-2 border-b px-2.5 py-2" aria-label="Couleurs">
+                {palette.colors.map((color) => (
+                  <button
+                    key={color}
+                    type="button"
+                    aria-label={`Couleur ${color}`}
+                    aria-pressed={palette.value === color}
+                    onClick={() => {
+                      palette.onChange(color);
+                      close();
+                    }}
+                    className={cn(
+                      'flex size-6 items-center justify-center rounded-md ring-offset-2 ring-offset-elevated transition hover:scale-110 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/40',
+                      palette.value === color && 'ring-2 ring-foreground',
+                    )}
+                    style={{ backgroundColor: color }}
+                  >
+                    {palette.value === color && <Check className="size-3.5 text-white" strokeWidth={3} />}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  aria-label="Couleur héritée"
+                  aria-pressed={!palette.value}
+                  onClick={() => {
+                    palette.onChange('');
+                    close();
+                  }}
+                  className={cn('flex size-6 items-center justify-center rounded-md border border-dashed border-muted-foreground text-caption text-muted-foreground', !palette.value && 'ring-2 ring-foreground ring-offset-2 ring-offset-elevated')}
+                >
+                  ×
+                </button>
+              </div>
+            )}
             {actions.map((a) => (
               <button
                 key={a.label}

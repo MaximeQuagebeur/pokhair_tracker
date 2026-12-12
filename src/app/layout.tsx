@@ -49,7 +49,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             <main className="relative min-w-0 flex-1 md:overflow-y-auto">
               {/* macOS window without title bar: its top edge stays draggable. */}
               <div aria-hidden className="drag absolute inset-x-0 top-0 hidden h-6 mac:block" />
-              <div className="mx-auto w-full max-w-[1400px] px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-[calc(0.25rem+env(safe-area-inset-top))] md:px-8 md:pb-12 md:pt-7">
+              <div className="mx-auto w-full max-w-none px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-[calc(0.25rem+env(safe-area-inset-top))] md:px-6 md:pb-12 md:pt-7 xl:px-8">
                 {children}
               </div>
             </main>
