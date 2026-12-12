@@ -18,6 +18,8 @@ const SCHEMA = [
   'CREATE INDEX IF NOT EXISTS hand_tags_updated_at ON hand_tags (updated_at)',
   'CREATE TABLE IF NOT EXISTS hand_tag_links (id TEXT PRIMARY KEY, updated_at INTEGER NOT NULL, modified_at INTEGER NOT NULL, data TEXT NOT NULL)',
   'CREATE INDEX IF NOT EXISTS hand_tag_links_updated_at ON hand_tag_links (updated_at)',
+  'CREATE TABLE IF NOT EXISTS range_libraries (id TEXT PRIMARY KEY, updated_at INTEGER NOT NULL, modified_at INTEGER NOT NULL, data TEXT NOT NULL)',
+  'CREATE INDEX IF NOT EXISTS range_libraries_updated_at ON range_libraries (updated_at)',
 ];
 const BATCH_SIZE = 200;
 /** Same kinds as ANNOTATION_KINDS in src/lib/annotations.ts (this process cannot import from src). */
@@ -26,6 +28,7 @@ const ANNOTATION_TABLES = {
   notes: 'player_notes',
   handTags: 'hand_tags',
   handTagLinks: 'hand_tag_links',
+  rangeLibraries: 'range_libraries',
 } as const;
 export type AnnotationKind = keyof typeof ANNOTATION_TABLES;
 const ANNOTATION_KINDS = Object.keys(ANNOTATION_TABLES) as AnnotationKind[];
@@ -51,7 +54,7 @@ export interface CloudPayload {
   hands: { id: string; timestamp: number }[];
   texts: { id: string; text: string }[];
   tournaments: { id: string }[];
-  /** Notes, tags, hand tags… (see ANNOTATION_TABLES). */
+  /** Notes, tags, ranges… (see ANNOTATION_TABLES). */
   annotations: Record<AnnotationKind, { id: string; updatedAt: number }[]>;
 }
 

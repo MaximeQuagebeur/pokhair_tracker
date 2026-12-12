@@ -29,7 +29,8 @@ import { PageHeader } from '@/components/ui/page-header';
 import { ActionMenu } from '@/components/ui/popover';
 import { Segmented } from '@/components/ui/segmented';
 import { toast } from '@/components/ui/toast';
-import { loadRangeWorkspace, saveRangeLibrary, saveRangeUi } from '@/lib/db';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db, loadRangeWorkspace, saveRangeLibrary, saveRangeUi } from '@/lib/db';
 import {
   allRangeEntries,
   categoryValues,
@@ -165,6 +166,10 @@ export function RangeWorkspace() {
   const importInput = useRef<HTMLInputElement>(null);
   const libraryRef = useRef(library);
   const uiRef = useRef(ui);
+  const applyingStoredLibrary = useRef(false);
+  const localLibraryChanged = useRef(false);
+  const lastLibraryStamp = useRef(0);
+  const storedLibraryRecord = useLiveQuery(() => db.rangeLibraries.get('main'), []);
   const stroke = useRef<{ id: string; before: string | null } | null>(null);
   const libraryTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const uiTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -172,6 +177,7 @@ export function RangeWorkspace() {
   const commitLibrary = useCallback((next: RangeLibrary) => {
     libraryRef.current = next;
     setLibrary(next);
+    if (!applyingStoredLibrary.current) localLibraryChanged.current = true;
   }, []);
   const commitUi = useCallback((next: RangeUi) => {
     uiRef.current = next;
@@ -185,7 +191,11 @@ export function RangeWorkspace() {
         if (!alive) return;
         const nextLibrary = storedLibrary?.library ?? cloneRange(DEFAULT_RANGE_LIBRARY);
         const nextUi = validUi(nextLibrary, storedUi?.value ?? null);
+        applyingStoredLibrary.current = true;
         commitLibrary(nextLibrary);
+        applyingStoredLibrary.current = false;
+        localLibraryChanged.current = false;
+        lastLibraryStamp.current = storedLibrary?.updatedAt ?? 0;
         commitUi(nextUi);
         setStorageReady(true);
         setLoaded(true);
@@ -202,12 +212,30 @@ export function RangeWorkspace() {
   }, [commitLibrary, commitUi]);
 
   useEffect(() => {
-    if (!loaded || !storageReady) return;
+    if (!loaded || !storageReady || !storedLibraryRecord) return;
+    if (storedLibraryRecord.updatedAt <= lastLibraryStamp.current) return;
+    lastLibraryStamp.current = storedLibraryRecord.updatedAt;
+    // A local edit still waiting for its debounce is authoritative on this device.
+    if (localLibraryChanged.current) return;
+    if (JSON.stringify(storedLibraryRecord.library) === JSON.stringify(libraryRef.current)) return;
+    applyingStoredLibrary.current = true;
+    commitLibrary(storedLibraryRecord.library);
+    applyingStoredLibrary.current = false;
+    commitUi(validUi(storedLibraryRecord.library, uiRef.current));
+    setUndo([]);
+    setRedo([]);
+  }, [commitLibrary, commitUi, loaded, storageReady, storedLibraryRecord]);
+
+  useEffect(() => {
+    if (!loaded || !storageReady || !localLibraryChanged.current) return;
     clearTimeout(libraryTimer.current);
     setSaveState('saving');
     libraryTimer.current = setTimeout(() => {
       saveRangeLibrary({ id: 'main', library, updatedAt: Date.now() })
-        .then(() => setSaveState('saved'))
+        .then(() => {
+          localLibraryChanged.current = false;
+          setSaveState('saved');
+        })
         .catch((error: unknown) => {
           console.error('Failed to save ranges', error);
           setSaveState('error');
@@ -229,7 +257,7 @@ export function RangeWorkspace() {
   useEffect(() => {
     const flush = () => {
       if (!loaded || !storageReady) return;
-      void saveRangeLibrary({ id: 'main', library: libraryRef.current, updatedAt: Date.now() });
+      if (localLibraryChanged.current) void saveRangeLibrary({ id: 'main', library: libraryRef.current, updatedAt: Date.now() });
       void saveRangeUi({ id: 'main', value: uiRef.current, updatedAt: Date.now() });
     };
     window.addEventListener('pagehide', flush);

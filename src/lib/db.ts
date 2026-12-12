@@ -124,6 +124,8 @@ class PokhairDB extends Dexie {
       });
     // v13 adds the Ranges workspace. These are independent user documents: do not re-parse hand histories.
     this.version(13).stores({ rangeLibraries: 'id, updatedAt', rangeUis: 'id, updatedAt' });
+    // v14 indexes dirty range libraries for incremental Turso sync.
+    this.version(14).stores({ rangeLibraries: 'id, updatedAt, dirty', rangeUis: 'id, updatedAt' });
   }
 }
 
@@ -136,7 +138,11 @@ export async function loadRangeWorkspace() {
 }
 
 export async function saveRangeLibrary(record: RangeLibraryRecord) {
-  await db.rangeLibraries.put(record);
+  await db.transaction('rw', db.rangeLibraries, async () => {
+    const current = await db.rangeLibraries.get('main');
+    await db.rangeLibraries.put({ ...record, id: 'main', updatedAt: editStamp(current?.updatedAt), dirty: 1 });
+  });
+  notifyAnnotations();
 }
 
 export async function saveRangeUi(record: RangeUiRecord) {
@@ -266,6 +272,7 @@ const ANNOTATION_TABLES: { [K in AnnotationKind]: Table<AnnotationRecords[K], st
   notes: db.playerNotes,
   handTags: db.handTags,
   handTagLinks: db.handTagLinks,
+  rangeLibraries: db.rangeLibraries,
 };
 const annotationTable = (kind: AnnotationKind) => ANNOTATION_TABLES[kind] as unknown as Table<AnnotationRecord, string>;
 

@@ -23,6 +23,8 @@ const SCHEMA = [
   'CREATE INDEX IF NOT EXISTS hand_tags_updated_at ON hand_tags (updated_at)',
   'CREATE TABLE IF NOT EXISTS hand_tag_links (id TEXT PRIMARY KEY, updated_at INTEGER NOT NULL, modified_at INTEGER NOT NULL, data TEXT NOT NULL)',
   'CREATE INDEX IF NOT EXISTS hand_tag_links_updated_at ON hand_tag_links (updated_at)',
+  'CREATE TABLE IF NOT EXISTS range_libraries (id TEXT PRIMARY KEY, updated_at INTEGER NOT NULL, modified_at INTEGER NOT NULL, data TEXT NOT NULL)',
+  'CREATE INDEX IF NOT EXISTS range_libraries_updated_at ON range_libraries (updated_at)',
 ];
 
 let client: Client | null = null;
@@ -54,6 +56,7 @@ const TABLES = {
   tags: 'player_tags',
   handTags: 'hand_tags',
   handTagLinks: 'hand_tag_links',
+  rangeLibraries: 'range_libraries',
 } as const satisfies Record<'hands' | 'tournaments' | AnnotationKind, string>;
 export type CloudKind = keyof typeof TABLES;
 type CloudRecords = { hands: HandRecord; tournaments: TournamentRecord } & AnnotationRecords;

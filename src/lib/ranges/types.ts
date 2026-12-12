@@ -62,6 +62,8 @@ export interface RangeLibraryRecord {
   id: 'main';
   library: RangeLibrary;
   updatedAt: number;
+  /** Local edit waiting for Turso. Cloud merge clears it. */
+  dirty?: 0 | 1;
 }
 
 export interface RangeUiRecord {

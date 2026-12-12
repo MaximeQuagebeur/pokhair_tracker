@@ -1,5 +1,7 @@
 import { playerKey } from './poker/players';
 import type { Room } from './poker/types';
+import { sanitizeRangeLibrary } from './ranges/engine';
+import type { RangeLibraryRecord } from './ranges/types';
 
 /** User annotations (notes and tags on the opponents, tags on the hands), synced between devices (the most recent edit wins). */
 
@@ -124,8 +126,16 @@ export function sanitizeHandTagLink(input: unknown): HandTagLink | null {
   return { id, handId, tagId, updatedAt, ...(deleted === true ? { deleted } : {}) };
 }
 
-/** Kinds of annotation exchanged with the cloud. Tags come before what refers to them. */
-export const ANNOTATION_KINDS = ['tags', 'notes', 'handTags', 'handTagLinks'] as const;
+export function sanitizeRangeLibraryRecord(input: unknown): RangeLibraryRecord | null {
+  if (!isRecord(input)) return null;
+  const { id, library, updatedAt } = input;
+  if (id !== 'main' || !isStamp(updatedAt)) return null;
+  const clean = sanitizeRangeLibrary(library);
+  return clean ? { id: 'main', library: clean, updatedAt } : null;
+}
+
+/** Kinds of records exchanged with the cloud. Tags come before what refers to them. */
+export const ANNOTATION_KINDS = ['tags', 'notes', 'handTags', 'handTagLinks', 'rangeLibraries'] as const;
 export type AnnotationKind = (typeof ANNOTATION_KINDS)[number];
 
 export interface AnnotationRecords {
@@ -133,6 +143,7 @@ export interface AnnotationRecords {
   notes: PlayerNote;
   handTags: HandTag;
   handTagLinks: HandTagLink;
+  rangeLibraries: RangeLibraryRecord;
 }
 export type AnnotationRecord = AnnotationRecords[AnnotationKind];
 /** Records of every kind, e.g. the local edits waiting to reach the cloud. */
@@ -144,4 +155,5 @@ export const ANNOTATION_SANITIZERS: { [K in AnnotationKind]: (input: unknown) =>
   notes: sanitizeNote,
   handTags: sanitizeTag,
   handTagLinks: sanitizeHandTagLink,
+  rangeLibraries: sanitizeRangeLibraryRecord,
 };

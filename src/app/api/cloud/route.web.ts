@@ -34,7 +34,7 @@ function deny(request: Request): Response | null {
 }
 
 /**
- * GET /api/cloud?kind=hands|tournaments|notes|tags|handTags|handTagLinks&stamp=<n>&id=<id>  → change feed page
+ * GET /api/cloud?kind=hands|tournaments|notes|tags|handTags|handTagLinks|rangeLibraries&stamp=<n>&id=<id> → change feed page
  * GET /api/cloud?kind=text&id=<handId>                                → raw hand history (replayer)
  * GET /api/cloud?kind=texts&ids=<id>,<id>…                            → raw hand histories (copy, max 200)
  */
@@ -65,7 +65,7 @@ export async function GET(request: Request) {
   }
 }
 
-/** POST /api/cloud?kind=notes|tags|handTags|handTagLinks, body `{ rows }` → annotations edited on the PWA (most recent edit wins). */
+/** POST /api/cloud?kind=notes|tags|handTags|handTagLinks|rangeLibraries, body `{ rows }` → records edited on the PWA (most recent edit wins). */
 export async function POST(request: Request) {
   const denied = deny(request);
   if (denied) return denied;

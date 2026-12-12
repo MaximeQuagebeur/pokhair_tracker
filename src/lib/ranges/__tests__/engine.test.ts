@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { sanitizeRangeLibraryRecord } from '../../annotations';
 import {
   allRangeEntries,
   categoryValues,
@@ -116,6 +117,14 @@ describe('range engine', () => {
     expect(ranges).toHaveLength(1);
     expect(ranges[0].name).toContain('4bet CO');
     expect(imported?.library.data[ranges[0].id].f[1]?.raise).toBe(1);
+  });
+
+  it('sanitizes a cloud range-library record', () => {
+    const library = structuredClone(DEFAULT_RANGE_LIBRARY);
+    library.tree.push({ id: 'r1', t: 'r', name: 'Open BTN' });
+    expect(sanitizeRangeLibraryRecord({ id: 'main', library, updatedAt: 123 })).toEqual({ id: 'main', library: { ...library, data: { r1: { f: {}, b: {} } } }, updatedAt: 123 });
+    expect(sanitizeRangeLibraryRecord({ id: 'other', library, updatedAt: 123 })).toBeNull();
+    expect(sanitizeRangeLibraryRecord({ id: 'main', library, updatedAt: 0 })).toBeNull();
   });
 
   it('imports and sanitizes raw JSON and the attached HTML wrapper', () => {
