@@ -165,6 +165,7 @@ export function RangeWorkspace() {
   const [gridHeight, setGridHeight] = useState(0);
   const [gridSize, setGridSize] = useState(0);
   const rangeGridPanel = useRef<HTMLDivElement>(null);
+  const rangeCard = useRef<HTMLDivElement>(null);
   const anchor = useRef<number | null>(null);
   const importInput = useRef<HTMLInputElement>(null);
   const libraryRef = useRef(library);
@@ -289,7 +290,8 @@ export function RangeWorkspace() {
         setGridSize(0);
         return;
       }
-      setGridHeight(Math.ceil(rect.height));
+      // The folder tree may grow down to the bottom of the whole range card, not just the grid.
+      setGridHeight(Math.ceil(rangeCard.current?.getBoundingClientRect().height ?? rect.height));
       const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
       const overhead = desktop ? (mode === 'edit' ? 210 : 175) : (mode === 'edit' ? 260 : 220);
       const bottomRoom = desktop ? 24 : 88;
@@ -300,6 +302,7 @@ export function RangeWorkspace() {
     update();
     const observer = new ResizeObserver(update);
     observer.observe(element);
+    if (rangeCard.current) observer.observe(rangeCard.current);
     window.addEventListener('resize', update);
     window.visualViewport?.addEventListener('resize', update);
     return () => {
@@ -948,7 +951,7 @@ export function RangeWorkspace() {
 
         <div className="flex min-w-0 flex-col gap-3">
           {selected ? (
-            <Card className="flex flex-col gap-4 p-4 md:max-h-[calc(100dvh-9rem)] md:overflow-y-auto">
+            <Card ref={rangeCard} className="flex flex-col gap-4 p-4 md:max-h-[calc(100dvh-9rem)] md:overflow-y-auto">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-caption font-semibold text-muted-foreground">{rangePath(library.tree, selected.node.id).join(' › ') || 'Racine'}</p>
