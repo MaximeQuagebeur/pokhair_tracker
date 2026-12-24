@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
 import {
   Check,
   ChevronFirst,
@@ -27,6 +28,8 @@ import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Segmented } from '@/components/ui/segmented';
 import { toast } from '@/components/ui/toast';
+import { NOTE_MAX_LENGTH } from '@/lib/annotations';
+import { db, saveHandNote } from '@/lib/db';
 import {
   describeHand,
   formatReplayAmount,
@@ -53,6 +56,73 @@ const dateFormat = new Intl.DateTimeFormat('fr-FR', {
   timeStyle: 'medium',
 });
 const pct = (v: number) => `${(Math.round(v * 1000) / 10).toLocaleString('fr-FR')} %`;
+const NOTE_SAVE_DELAY_MS = 600;
+
+function HandNoteEditor({ handId }: { handId: string }) {
+  const record = useLiveQuery(() => db.handNotes.get(handId), [handId]);
+  const stored = record?.note ?? '';
+  const [draft, setDraft] = useState(stored);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState(false);
+  const pending = useRef<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  const flush = useCallback(() => {
+    clearTimeout(timer.current);
+    const note = pending.current;
+    if (note === null) return;
+    void saveHandNote(handId, note).then(
+      () => {
+        if (pending.current === note) {
+          pending.current = null;
+          setSaving(false);
+        }
+        setSaveError(false);
+      },
+      () => {
+        setSaving(false);
+        setSaveError(true);
+        toast('Échec de l’enregistrement de la note', 'error');
+      },
+    );
+  }, [handId]);
+
+  useEffect(() => flush, [flush]);
+  useEffect(() => {
+    if (pending.current === null) setDraft(stored);
+  }, [stored]);
+
+  return (
+    <div className="border-t bg-card px-3 pb-2.5 pt-2">
+      <div className="mb-1.5 flex items-center justify-between gap-2">
+        <label htmlFor={`hand-note-${handId}`} className="label-caps">
+          Note
+        </label>
+        <span className="flex items-center gap-1 text-caption text-muted-foreground">
+          {!saving && !saveError && record?.note && <Check className="size-3" />}
+          {saving ? 'Enregistrement…' : saveError ? 'Échec de l’enregistrement' : record?.note ? 'Enregistrée' : 'Autosauvegarde'}
+        </span>
+      </div>
+      <textarea
+        id={`hand-note-${handId}`}
+        value={draft}
+        maxLength={NOTE_MAX_LENGTH}
+        rows={4}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          pending.current = e.target.value;
+          setSaving(true);
+          setSaveError(false);
+          clearTimeout(timer.current);
+          timer.current = setTimeout(flush, NOTE_SAVE_DELAY_MS);
+        }}
+        onBlur={flush}
+        placeholder="Analyse, erreur, question pour plus tard…"
+        className="max-h-40 min-h-[88px] w-full resize-y rounded-md border border-separator-strong bg-fill-quaternary px-2.5 py-2 text-footnote leading-relaxed text-foreground placeholder:text-muted-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+      />
+    </div>
+  );
+}
 
 /** Player who acts on the next step, what he has to call and the pot he plays for. */
 function nextToAct(replay: ReplayerHand, index: number) {
@@ -677,6 +747,7 @@ export function HandDetailsPanel({ hand, replay, rawText, index, onSelect }: Han
           <p className="p-4 text-center text-footnote text-muted-foreground">Déroulé indisponible.</p>
         )}
       </div>
+      <HandNoteEditor key={hand.id} handId={hand.id} />
     </div>
   );
 }

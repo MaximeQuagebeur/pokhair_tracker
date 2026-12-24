@@ -4,6 +4,7 @@ import {
   ANNOTATION_SANITIZERS,
   handTagKey,
   isNewer,
+  NOTE_MAX_LENGTH,
   TAG_NAME_MAX_LENGTH,
   type AnnotationKind,
   type AnnotationPayload,
@@ -11,6 +12,7 @@ import {
   type AnnotationRecords,
   type HandTag,
   type HandTagLink,
+  type HandNote,
   type PlayerNote,
   type PlayerTag,
 } from './annotations';
@@ -38,6 +40,7 @@ class PokhairDB extends Dexie {
   playerTags!: Table<PlayerTag, string>;
   handTags!: Table<HandTag, string>;
   handTagLinks!: Table<HandTagLink, string>;
+  handNotes!: Table<HandNote, string>;
   rangeLibraries!: Table<RangeLibraryRecord, string>;
   rangeUis!: Table<RangeUiRecord, string>;
 
@@ -126,6 +129,8 @@ class PokhairDB extends Dexie {
     this.version(13).stores({ rangeLibraries: 'id, updatedAt', rangeUis: 'id, updatedAt' });
     // v14 indexes dirty range libraries for incremental Turso sync.
     this.version(14).stores({ rangeLibraries: 'id, updatedAt, dirty', rangeUis: 'id, updatedAt' });
+    // v15 adds notes attached to individual hands; no hand history re-parse is needed.
+    this.version(15).stores({ handNotes: 'id, dirty' });
   }
 }
 
@@ -267,11 +272,25 @@ export async function setHandTag(handId: string, tagId: string, on: boolean) {
   notifyAnnotations();
 }
 
+export async function saveHandNote(handId: string, note: string) {
+  await db.transaction('rw', db.handNotes, async () => {
+    const current = await db.handNotes.get(handId);
+    await db.handNotes.put({
+      id: handId,
+      note: note.slice(0, NOTE_MAX_LENGTH),
+      updatedAt: editStamp(current?.updatedAt),
+      dirty: 1,
+    });
+  });
+  notifyAnnotations();
+}
+
 const ANNOTATION_TABLES: { [K in AnnotationKind]: Table<AnnotationRecords[K], string> } = {
   tags: db.playerTags,
   notes: db.playerNotes,
   handTags: db.handTags,
   handTagLinks: db.handTagLinks,
+  handNotes: db.handNotes,
   rangeLibraries: db.rangeLibraries,
 };
 const annotationTable = (kind: AnnotationKind) => ANNOTATION_TABLES[kind] as unknown as Table<AnnotationRecord, string>;

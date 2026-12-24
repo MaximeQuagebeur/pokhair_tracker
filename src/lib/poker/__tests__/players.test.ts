@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { handTagKey, sanitizeHandTagLink, sanitizeNote, sanitizeTag } from '../../annotations';
+import { handTagKey, sanitizeHandNote, sanitizeHandTagLink, sanitizeNote, sanitizeTag } from '../../annotations';
 import {
   aggregatePlayers,
   parsePlayerKey,
@@ -267,5 +267,13 @@ describe('notes and tags from other devices', () => {
     expect(sanitizeHandTagLink({ ...link, updatedAt: 0 })).toBeNull();
     expect(sanitizeHandTagLink({ ...link, deleted: 'yes' })).not.toHaveProperty('deleted');
     expect(handTagKey('h1', 't1')).toBe('h1:t1');
+  });
+
+  it('validates notes attached to hands', () => {
+    const note = { id: '22989145-288-1790794436', note: 'River : vérifier la range.', updatedAt: 4 };
+    expect(sanitizeHandNote(note)).toEqual(note);
+    expect(sanitizeHandNote({ ...note, id: '' })).toBeNull();
+    expect(sanitizeHandNote({ ...note, note: 42 })).toEqual({ ...note, note: '' });
+    expect(sanitizeHandNote({ ...note, updatedAt: 0 })).toBeNull();
   });
 });

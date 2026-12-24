@@ -3,7 +3,7 @@ import type { Room } from './poker/types';
 import { sanitizeRangeLibrary } from './ranges/engine';
 import type { RangeLibraryRecord } from './ranges/types';
 
-/** User annotations (notes and tags on the opponents, tags on the hands), synced between devices (the most recent edit wins). */
+/** User annotations (opponent and hand notes, tags), synced between devices (the most recent edit wins). */
 
 export const NOTE_MAX_LENGTH = 5000;
 export const TAG_NAME_MAX_LENGTH = 24;
@@ -81,6 +81,11 @@ export interface HandTagLink extends Synced {
 
 export const handTagKey = (handId: string, tagId: string) => `${handId}:${tagId}`;
 
+/** Free-form note attached to one hand. */
+export interface HandNote extends Synced {
+  note: string;
+}
+
 /** A remote record replaces the local one only when it was edited later. */
 export const isNewer = (remote: Synced, local: Synced | undefined) => !local || remote.updatedAt > local.updatedAt;
 
@@ -126,6 +131,13 @@ export function sanitizeHandTagLink(input: unknown): HandTagLink | null {
   return { id, handId, tagId, updatedAt, ...(deleted === true ? { deleted } : {}) };
 }
 
+export function sanitizeHandNote(input: unknown): HandNote | null {
+  if (!isRecord(input)) return null;
+  const { id, note, updatedAt } = input;
+  if (typeof id !== 'string' || !id || id.length > 100 || !isStamp(updatedAt)) return null;
+  return { id, note: typeof note === 'string' ? note.slice(0, NOTE_MAX_LENGTH) : '', updatedAt };
+}
+
 export function sanitizeRangeLibraryRecord(input: unknown): RangeLibraryRecord | null {
   if (!isRecord(input)) return null;
   const { id, library, updatedAt } = input;
@@ -135,7 +147,7 @@ export function sanitizeRangeLibraryRecord(input: unknown): RangeLibraryRecord |
 }
 
 /** Kinds of records exchanged with the cloud. Tags come before what refers to them. */
-export const ANNOTATION_KINDS = ['tags', 'notes', 'handTags', 'handTagLinks', 'rangeLibraries'] as const;
+export const ANNOTATION_KINDS = ['tags', 'notes', 'handTags', 'handTagLinks', 'handNotes', 'rangeLibraries'] as const;
 export type AnnotationKind = (typeof ANNOTATION_KINDS)[number];
 
 export interface AnnotationRecords {
@@ -143,6 +155,7 @@ export interface AnnotationRecords {
   notes: PlayerNote;
   handTags: HandTag;
   handTagLinks: HandTagLink;
+  handNotes: HandNote;
   rangeLibraries: RangeLibraryRecord;
 }
 export type AnnotationRecord = AnnotationRecords[AnnotationKind];
@@ -155,5 +168,6 @@ export const ANNOTATION_SANITIZERS: { [K in AnnotationKind]: (input: unknown) =>
   notes: sanitizeNote,
   handTags: sanitizeTag,
   handTagLinks: sanitizeHandTagLink,
+  handNotes: sanitizeHandNote,
   rangeLibraries: sanitizeRangeLibraryRecord,
 };
