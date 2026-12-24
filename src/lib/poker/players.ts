@@ -68,6 +68,9 @@ function addHand(s: PlayerSummary, h: HandRecord, o: HandOpponent) {
   }
 }
 
+const INCOGNITO_RE = /^incognito\s+[1-6]$/i;
+const isIncognitoName = (name: string) => INCOGNITO_RE.test(name.trim());
+
 /** Every opponent met in the hands of the scope. */
 export function aggregatePlayers(hands: HandRecord[], scope: PlayerScope = {}): PlayerSummary[] {
   const players = new Map<string, PlayerSummary>();
@@ -75,6 +78,7 @@ export function aggregatePlayers(hands: HandRecord[], scope: PlayerScope = {}): 
     if (!h.opponents?.length || !inScope(h, scope)) continue;
     const room = roomOf(h);
     for (const o of h.opponents) {
+      if (isIncognitoName(o.name)) continue;
       const key = playerKey(room, o.name);
       let s = players.get(key);
       if (!s) players.set(key, (s = emptySummary(room, o.name)));
