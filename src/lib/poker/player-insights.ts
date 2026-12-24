@@ -85,14 +85,24 @@ const PROFILES = {
 
 export const PROFILE_TAGS: Record<PlayerProfileId, Pick<PlayerTag, 'name' | 'color' | 'icon'>> = {
   unknown: { name: 'Inconnu', color: 'gray', icon: 'help' },
-  nit: { name: 'Nit', color: 'blue', icon: 'snowflake' },
-  tag: { name: 'TAG', color: 'blue', icon: 'shield' },
+  nit: { name: 'Nit', color: 'blue', icon: 'shield' },
+  tag: { name: 'TAG', color: 'blue', icon: 'target' },
   lag: { name: 'LAG', color: 'purple', icon: 'zap' },
   regFish: { name: 'Reg fish', color: 'green', icon: 'eye' },
-  passiveFish: { name: 'Fish passif', color: 'orange', icon: 'target' },
-  aggressiveFish: { name: 'Fish agressif', color: 'pink', icon: 'ghost' },
-  whale: { name: 'Baleine', color: 'red', icon: 'skull' },
+  passiveFish: { name: 'Fish passif', color: 'orange', icon: 'ghost' },
+  aggressiveFish: { name: 'Fish agressif', color: 'pink', icon: 'skull' },
+  whale: { name: 'Baleine', color: 'red', icon: 'crown' },
 };
+// export const PROFILE_TAGS: Record<PlayerProfileId, Pick<PlayerTag, 'name' | 'color' | 'icon'>> = {
+//   unknown: { name: 'Inconnu', color: 'gray', icon: 'help' },
+//   nit: { name: 'Nit', color: 'blue', icon: 'snowflake' },
+//   tag: { name: 'TAG', color: 'blue', icon: 'shield' },
+//   lag: { name: 'LAG', color: 'purple', icon: 'zap' },
+//   regFish: { name: 'Reg fish', color: 'green', icon: 'eye' },
+//   passiveFish: { name: 'Fish passif', color: 'orange', icon: 'target' },
+//   aggressiveFish: { name: 'Fish agressif', color: 'pink', icon: 'ghost' },
+//   whale: { name: 'Baleine', color: 'red', icon: 'skull' },
+// };
 
 export function classifyPlayer(summary: PlayerSummary, stats: PlayerStats): PlayerProfile {
   const vpip = stats.vpip.pct;
@@ -133,13 +143,23 @@ export function classifyPlayer(summary: PlayerSummary, stats: PlayerStats): Play
 export const PROFILE_TONES: Record<PlayerProfileId, string> = {
   unknown: 'border-muted-foreground/40 text-muted-foreground bg-fill-quaternary',
   nit: 'border-blue-400/50 text-blue-300 bg-blue-400/10',
-  tag: 'border-sky-400/50 text-sky-300 bg-sky-400/10',
+  tag: 'border-red-400/50 text-red-300 bg-red-400/10',
   lag: 'border-purple-400/50 text-purple-300 bg-purple-400/10',
   regFish: 'border-emerald-400/50 text-emerald-300 bg-emerald-400/10',
-  passiveFish: 'border-amber-400/50 text-amber-300 bg-amber-400/10',
-  aggressiveFish: 'border-pink-400/50 text-pink-300 bg-pink-400/10',
-  whale: 'border-red-400/50 text-red-300 bg-red-400/10',
+  passiveFish: 'border-pink-400/50 text-pink-300 bg-pink-400/10',
+  aggressiveFish: 'border-amber-400/50 text-amber-300 bg-amber-400/10',
+  whale: 'border-purple-400/50 text-purple-300 bg-purple-400/10',
 };
+// export const PROFILE_TONES: Record<PlayerProfileId, string> = {
+//   unknown: 'border-muted-foreground/40 text-muted-foreground bg-fill-quaternary',
+//   nit: 'border-blue-400/50 text-blue-300 bg-blue-400/10',
+//   tag: 'border-sky-400/50 text-sky-300 bg-sky-400/10',
+//   lag: 'border-purple-400/50 text-purple-300 bg-purple-400/10',
+//   regFish: 'border-emerald-400/50 text-emerald-300 bg-emerald-400/10',
+//   passiveFish: 'border-amber-400/50 text-amber-300 bg-amber-400/10',
+//   aggressiveFish: 'border-pink-400/50 text-pink-300 bg-pink-400/10',
+//   whale: 'border-red-400/50 text-red-300 bg-red-400/10',
+// };
 
 const POSITION_ORDER: Position[] = ['UTG', 'MP', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
 
