@@ -10,6 +10,7 @@ import {
   searchPlayers,
   sortPlayers,
 } from '../players';
+import { classifyPlayer, compareToField, positionTendencies } from '../player-insights';
 import type { HandRecord } from '../types';
 import { parseWinamaxFile } from '../winamax-parser';
 
@@ -275,5 +276,44 @@ describe('notes and tags from other devices', () => {
     expect(sanitizeHandNote({ ...note, id: '' })).toBeNull();
     expect(sanitizeHandNote({ ...note, note: 42 })).toEqual({ ...note, note: '' });
     expect(sanitizeHandNote({ ...note, updatedAt: 0 })).toBeNull();
+  });
+});
+
+describe('player insights', () => {
+  it('classifies a player only when the sample is large enough', () => {
+    const stats = {
+      ...playerStats(aggregatePlayers(parse(SIMPLE, ALL_IN))[0]),
+      vpip: { count: 35, total: 100, pct: 35 },
+      pfr: { count: 15, total: 100, pct: 15 },
+    };
+    const summary = { ...aggregatePlayers(parse(SIMPLE, ALL_IN))[0], hands: 100 };
+
+    expect(classifyPlayer(summary, stats)).toMatchObject({
+      id: 'passiveFish',
+      aggressive: false,
+      provisional: false,
+    });
+    expect(classifyPlayer({ ...summary, hands: 12 }, stats).id).toBe('unknown');
+  });
+
+  it('builds positional tendencies and field percentiles', () => {
+    const hands = parse(SIMPLE, ALL_IN);
+    const entries = playerHands(hands, 'winamax', 'Oceju2635');
+    expect(positionTendencies(entries).find((row) => row.position === 'BB')).toMatchObject({
+      hands: 1,
+      vpip: { count: 1, total: 1, pct: 100 },
+    });
+
+    const base = playerStats(aggregatePlayers(hands)[0]);
+    const field = [10, 20, 30, 40, 50, 60].map((vpip) => ({
+      ...base,
+      vpip: { count: vpip, total: 100, pct: vpip },
+    }));
+    const selected = { ...base, vpip: { count: 60, total: 100, pct: 60 } };
+    expect(compareToField(selected, field).find((row) => row.key === 'vpip')).toMatchObject({
+      value: 60,
+      level: 'high',
+      percentile: expect.any(Number),
+    });
   });
 });

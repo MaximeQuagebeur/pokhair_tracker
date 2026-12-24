@@ -20,6 +20,7 @@ import { SearchField } from '@/components/ui/search-field';
 import { usePlayerNotes, usePlayerTags } from '@/hooks/use-player-annotations';
 import { GAME_OPTIONS } from '@/lib/poker/filters';
 import type { SortDir } from '@/lib/poker/hand-search';
+import { classifyPlayer, PROFILE_TAGS } from '@/lib/poker/player-insights';
 import {
   aggregatePlayers,
   playerRows,
@@ -224,12 +225,13 @@ export function PlayerDirectory({ hands }: { hands: HandRecord[] | undefined }) 
         <List className="md:hidden">
           {visible.map(({ summary: s, stats }) => {
             const playerTag = tagOf(s.key);
+            const automaticTag = PROFILE_TAGS[classifyPlayer(s, stats).id];
             return (
               <ListRow
                 key={s.key}
                 href={playerHref(s.key)}
                 chevron
-                leading={<PlayerAvatar name={s.name} tag={playerTag} size="md" />}
+                leading={<PlayerAvatar name={s.name} tag={automaticTag} size="md" />}
                 title={
                   <span className="flex min-w-0 items-center gap-1.5">
                     <span className="truncate font-medium">{s.name}</span>
@@ -238,6 +240,7 @@ export function PlayerDirectory({ hands }: { hands: HandRecord[] | undefined }) 
                 }
                 subtitle={
                   <span className="flex min-w-0 items-center gap-1.5">
+                    <TagPill tag={automaticTag} />
                     {playerTag && <TagPill tag={playerTag} />}
                     <span className="truncate">
                       {plural(s.hands, 'main')}
@@ -264,12 +267,14 @@ export function PlayerDirectory({ hands }: { hands: HandRecord[] | undefined }) 
               <tr className="border-b text-left label-caps [&_th]:font-semibold">
                 {header('name', 'Joueur', 'Pseudo', 'left')}
                 {room === 'all' && <th className="px-3 py-2.5 font-semibold">Room</th>}
+                <th className="px-3 py-2.5 font-semibold">Tag</th>
                 {COLUMNS.map((c) => header(c.key, c.label, c.title))}
               </tr>
             </thead>
             <tbody>
               {visible.map(({ summary: s, stats }: PlayerRow) => {
                 const playerTag = tagOf(s.key);
+                const automaticTag = PROFILE_TAGS[classifyPlayer(s, stats).id];
                 return (
                   <tr
                     key={s.key}
@@ -278,7 +283,7 @@ export function PlayerDirectory({ hands }: { hands: HandRecord[] | undefined }) 
                   >
                     <td className="py-2 pl-5 pr-3">
                       <div className="flex min-w-0 items-center gap-2.5">
-                        <PlayerAvatar name={s.name} tag={playerTag} />
+                        <PlayerAvatar name={s.name} tag={automaticTag} />
                         <Link
                           href={playerHref(s.key)}
                           onClick={(e) => e.stopPropagation()}
@@ -286,11 +291,16 @@ export function PlayerDirectory({ hands }: { hands: HandRecord[] | undefined }) 
                         >
                           {s.name}
                         </Link>
-                        {playerTag && <TagPill tag={playerTag} />}
                         {notes.get(s.key)?.note && <StickyNote className="size-3.5 shrink-0 text-muted-foreground" aria-label="Note" />}
                       </div>
                     </td>
                     {room === 'all' && <td className="px-3 py-2 text-muted-foreground">{ROOM_LABELS[s.room]}</td>}
+                    <td className="px-3 py-2">
+                      <div className="flex min-w-max items-center gap-1.5">
+                        <TagPill tag={automaticTag} />
+                        {playerTag && <TagPill tag={playerTag} />}
+                      </div>
+                    </td>
                     <td className="px-3 py-2 text-right tabular-nums">{s.hands.toLocaleString('fr-FR')}</td>
                     <td className="px-3 py-2 text-right tabular-nums">{pct(stats.vpip)}</td>
                     <td className="px-3 py-2 text-right tabular-nums">{pct(stats.pfr)}</td>

@@ -20,7 +20,23 @@ import { MOBILE_QUERY, useIsMobile } from '@/hooks/use-is-mobile';
 import { usePlayerTags } from '@/hooks/use-player-annotations';
 import { NOTE_MAX_LENGTH, type PlayerNote } from '@/lib/annotations';
 import { db, savePlayerNote } from '@/lib/db';
-import { playerHands, playerKey, playerStats, summarizePlayer, type PlayerStats, type Ratio } from '@/lib/poker/players';
+import {
+  aggregatePlayers,
+  playerHands,
+  playerKey,
+  playerStats,
+  summarizePlayer,
+  type PlayerStats,
+  type Ratio,
+} from '@/lib/poker/players';
+import {
+  classifyPlayer,
+  compareToField,
+  positionTendencies,
+  PROFILE_TONES,
+  PROFILE_TAGS,
+  type FieldComparison,
+} from '@/lib/poker/player-insights';
 import type { HandRecord, Room } from '@/lib/poker/types';
 import { cn, formatAmount, formatNumber, toneClass } from '@/lib/utils';
 import { useHandFilterStore } from '@/stores/useHandFilterStore';
@@ -65,6 +81,35 @@ interface StatTileProps {
   hint?: string;
   info: string;
   tone?: number | null;
+}
+
+function FieldMarker({ comparison }: { comparison: FieldComparison }) {
+  const direction =
+    comparison.level === 'high' ? 'Plus haut que le field' : comparison.level === 'low' ? 'Plus bas que le field' : 'Dans le field';
+  const markerTone =
+    comparison.level === 'high'
+      ? 'bg-orange-400'
+      : comparison.level === 'low'
+        ? 'bg-blue-400'
+        : 'bg-foreground';
+  return (
+    <div className="grid grid-cols-[minmax(90px,1fr)_48px_minmax(100px,1.3fr)_74px] items-center gap-2 py-1.5">
+      <div className="min-w-0">
+        <div className="truncate text-footnote font-medium">{comparison.label}</div>
+        <div className="text-caption text-muted-foreground">{comparison.sample}</div>
+      </div>
+      <span className="text-right font-mono text-footnote font-semibold tabular-nums">{formatNumber(comparison.value, 1, ' %')}</span>
+      <div className="relative h-2 rounded-full bg-fill-tertiary" title={direction}>
+        <span className="absolute inset-y-0 left-1/4 w-1/2 bg-fill-secondary" />
+        <span className="absolute inset-y-[-3px] left-1/2 w-px bg-muted-foreground/60" />
+        <span
+          className={cn('absolute top-1/2 h-3 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-sm', markerTone)}
+          style={{ left: `${Math.max(1, Math.min(99, comparison.percentile))}%` }}
+        />
+      </div>
+      <span className="text-right text-caption text-muted-foreground">méd. {formatNumber(comparison.median, 1, ' %')}</span>
+    </div>
+  );
 }
 
 function StatTile({ label, value, hint, info, tone }: StatTileProps) {
@@ -152,6 +197,17 @@ export function PlayerDetail({ room, name, hands }: { room: Room; name: string; 
   const entries = useMemo(() => playerHands(hands ?? [], room, name, game), [hands, room, name, game]);
   const summary = useMemo(() => summarizePlayer(room, name, entries), [room, name, entries]);
   const stats = useMemo(() => playerStats(summary), [summary]);
+  const profile = useMemo(() => classifyPlayer(summary, stats), [summary, stats]);
+  const automaticTag = PROFILE_TAGS[profile.id];
+  const fieldStats = useMemo(
+    () =>
+      aggregatePlayers(hands ?? [], { room, game })
+        .map(playerStats)
+        .filter((candidate) => candidate.vpip.total > 0),
+    [hands, room, game],
+  );
+  const fieldComparisons = useMemo(() => compareToField(stats, fieldStats).slice(0, 8), [stats, fieldStats]);
+  const positions = useMemo(() => positionTendencies(entries), [entries]);
   const listed = useMemo(() => (scope === 'shown' ? entries.filter((e) => e.opponent.cards?.length) : entries), [entries, scope]);
   const listedHands = useMemo(() => listed.map((e) => e.hand), [listed]);
   const opponents = useMemo(() => new Map(listed.map((e) => [e.hand.id, e.opponent])), [listed]);
@@ -192,6 +248,7 @@ export function PlayerDetail({ room, name, hands }: { room: Room; name: string; 
         back={{ href: '/players/', label: 'Répertoire' }}
         subtitle={
           <span className="flex min-w-0 items-center gap-2">
+            <TagPill tag={automaticTag} />
             {tag && <TagPill tag={tag} />}
             <span className="truncate">
               {ROOM_LABELS[room]}
@@ -200,7 +257,7 @@ export function PlayerDetail({ room, name, hands }: { room: Room; name: string; 
             </span>
           </span>
         }
-        actions={<PlayerAvatar name={name} tag={tag} size="md" />}
+        actions={<PlayerAvatar name={name} tag={automaticTag} size="md" />}
       />
 
       <section className="flex flex-col gap-3">
@@ -240,6 +297,104 @@ export function PlayerDetail({ room, name, hands }: { room: Room; name: string; 
           />
           {/* Completes the last row of the 3- and 5-column grids. */}
           <div aria-hidden className="bg-card lg:hidden" />
+        </Card>
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-title-3">Lecture du profil</h2>
+          <p className="text-footnote text-muted-foreground">Indicateurs automatiques · à confirmer avec les notes et les mains</p>
+        </div>
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:items-start">
+          <Card className="overflow-hidden">
+            <div className="border-b px-5 py-4 max-md:px-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className={cn('rounded-md border px-2.5 py-1 text-footnote font-bold uppercase tracking-wide', PROFILE_TONES[profile.id])}>
+                  {profile.label}
+                </span>
+                {profile.aggressive !== null && (
+                  <span className="rounded-md border bg-fill-quaternary px-2 py-1 text-caption text-muted-foreground">
+                    {profile.aggressive ? 'Agressif' : 'Passif'}
+                    {profile.ratio !== null && ` · PFR/VPIP ${formatNumber(profile.ratio, 0, ' %')}`}
+                  </span>
+                )}
+                {profile.provisional && (
+                  <span className="rounded-md border border-dashed px-2 py-1 text-caption text-muted-foreground">Profil provisoire</span>
+                )}
+              </div>
+              <p className="mt-2 text-footnote text-muted-foreground">{profile.rule}</p>
+            </div>
+            <div className="grid gap-4 p-5 sm:grid-cols-2 max-md:p-4">
+              <div>
+                <h3 className="label-caps text-positive">Pistes d’exploitation</h3>
+                <ul className="mt-2 space-y-2 text-footnote leading-relaxed">
+                  {profile.exploits.map((item) => (
+                    <li key={item} className="border-l-2 border-positive pl-2.5">{item}</li>
+                  ))}
+                </ul>
+              </div>
+              <div>
+                <h3 className="label-caps text-warning">Lignes à respecter</h3>
+                <ul className="mt-2 space-y-2 text-footnote leading-relaxed">
+                  {profile.respect.map((item) => (
+                    <li key={item} className="border-l-2 border-warning pl-2.5">{item}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </Card>
+
+          <Card className="p-5 max-md:p-4">
+            <div className="mb-2 flex items-baseline justify-between gap-2">
+              <h3 className="text-headline">Écarts au field</h3>
+              <span className="text-caption text-muted-foreground">{fieldStats.length.toLocaleString('fr-FR')} joueurs comparés</span>
+            </div>
+            {fieldComparisons.length ? (
+              <>
+                <div className="divide-y">{fieldComparisons.map((comparison) => <FieldMarker key={comparison.key} comparison={comparison} />)}</div>
+                <p className="mt-3 text-caption text-muted-foreground">
+                  La barre situe le joueur dans ton pool ; la zone centrale représente les valeurs les plus courantes.
+                </p>
+              </>
+            ) : (
+              <p className="py-3 text-footnote text-muted-foreground">
+                Pas assez de joueurs avec un échantillon exploitable pour comparer les statistiques.
+              </p>
+            )}
+          </Card>
+        </div>
+
+        <Card className="overflow-hidden">
+          <div className="flex items-baseline justify-between gap-2 px-5 py-3 max-md:px-4">
+            <h3 className="text-headline">Tendances par position</h3>
+            <span className="text-caption text-muted-foreground">VPIP, PFR et limp</span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[600px] border-collapse text-right text-footnote">
+              <thead>
+                <tr className="border-y bg-fill-quaternary text-caption uppercase tracking-wide text-muted-foreground">
+                  <th className="px-4 py-2 text-left font-semibold">Stat</th>
+                  {positions.map((item) => <th key={item.position} className="px-3 py-2 font-semibold">{item.position}</th>)}
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {(['vpip', 'pfr', 'limp'] as const).map((key) => (
+                  <tr key={key}>
+                    <th className="px-4 py-2.5 text-left font-medium">{key === 'vpip' ? 'VPIP' : key === 'pfr' ? 'PFR' : 'Limp'}</th>
+                    {positions.map((item) => {
+                      const value = item[key];
+                      return (
+                        <td key={item.position} className={cn('px-3 py-2.5 font-mono tabular-nums', item.hands < 10 && 'text-muted-foreground')}>
+                          <span>{pct(value)}</span>
+                          <span className="block text-caption text-tertiary">{value.count}/{value.total}</span>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </Card>
       </section>
 
