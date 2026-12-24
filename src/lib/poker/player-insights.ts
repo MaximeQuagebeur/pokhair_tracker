@@ -86,11 +86,11 @@ const PROFILES = {
 export const PROFILE_TAGS: Record<PlayerProfileId, Pick<PlayerTag, 'name' | 'color' | 'icon'>> = {
   unknown: { name: 'Inconnu', color: 'gray', icon: 'help' },
   nit: { name: 'Nit', color: 'blue', icon: 'shield' },
-  tag: { name: 'TAG', color: 'blue', icon: 'target' },
+  tag: { name: 'TAG', color: 'red', icon: 'target' },
   lag: { name: 'LAG', color: 'purple', icon: 'zap' },
   regFish: { name: 'Reg fish', color: 'green', icon: 'eye' },
-  passiveFish: { name: 'Fish passif', color: 'orange', icon: 'ghost' },
-  aggressiveFish: { name: 'Fish agressif', color: 'pink', icon: 'skull' },
+  passiveFish: { name: 'Fish passif', color: 'pink', icon: 'ghost' },
+  aggressiveFish: { name: 'Fish agressif', color: 'orange', icon: 'skull' },
   whale: { name: 'Baleine', color: 'red', icon: 'crown' },
 };
 // export const PROFILE_TAGS: Record<PlayerProfileId, Pick<PlayerTag, 'name' | 'color' | 'icon'>> = {
