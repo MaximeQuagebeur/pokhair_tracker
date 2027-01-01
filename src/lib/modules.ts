@@ -13,7 +13,7 @@ export interface AppModule {
 }
 
 export type ModuleSection = 'Le Lab' | 'Analyse' | 'Base de données' | 'Outils';
-export const MODULE_SECTIONS: ModuleSection[] = ['Le Lab', 'Analyse', 'Base de données', 'Outils'];
+export const MODULE_SECTIONS: ModuleSection[] = ['Analyse', 'Le Lab', 'Base de données', 'Outils'];
 
 export const LAB_QUEUE_HREF = '/lab/queue';
 

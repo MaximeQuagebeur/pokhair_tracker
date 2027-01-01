@@ -56,6 +56,7 @@ export interface RangeUi {
   selectedId: string | null;
   folderId: string | null;
   brush: RangeBrush;
+  mode: 'edit' | 'read';
 }
 
 export interface RangeLibraryRecord {
@@ -83,7 +84,7 @@ export const NODE_COLORS = ['#c0675f', '#d2774a', '#d1a23a', '#5c9a78', '#3d9db0
 
 export const DEFAULT_BRUSH: RangeBrush = { mode: 'fill', cat: 'raise', frequency: 100 };
 export const EMPTY_RANGE: RangeData = { f: {}, b: {} };
-export const DEFAULT_RANGE_UI: RangeUi = { selectedId: null, folderId: null, brush: DEFAULT_BRUSH };
+export const DEFAULT_RANGE_UI: RangeUi = { selectedId: null, folderId: null, brush: DEFAULT_BRUSH, mode: 'edit' };
 export const DEFAULT_RANGE_LIBRARY: RangeLibrary = {
   v: 1,
   cats: BASE_CATEGORIES.map((c) => ({ ...c })),

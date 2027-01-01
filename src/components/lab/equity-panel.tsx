@@ -21,6 +21,8 @@ interface EquityPanelProps {
   hint: string | null;
   /** Goes to the opponent's range the computation is waiting for. */
   onMissingRange?: () => void;
+  /** Picks that range among the saved ones. */
+  onOpenLibrary?: () => void;
   computing: boolean;
   /** Null on the river, where the whole equity is realized. */
   realization: number | null;
@@ -28,7 +30,7 @@ interface EquityPanelProps {
 }
 
 /** Hero's equity against the ranges in play, then the verdict on his selected decision. */
-export function EquityPanel({ reading, hint, onMissingRange, computing, realization, onRealization }: EquityPanelProps) {
+export function EquityPanel({ reading, hint, onMissingRange, onOpenLibrary, computing, realization, onRealization }: EquityPanelProps) {
   if (hint || !reading) {
     return (
       <Card className="flex min-h-[72px] shrink-0 items-center justify-between gap-4 px-4 py-3">
@@ -37,9 +39,16 @@ export function EquityPanel({ reading, hint, onMissingRange, computing, realizat
           {hint ?? 'Calcul en cours…'}
         </p>
         {hint && onMissingRange && (
-          <Button variant="prominent" size="sm" onClick={onMissingRange}>
-            Définir sa range
-          </Button>
+          <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
+            {onOpenLibrary && (
+              <Button variant="gray" size="sm" onClick={onOpenLibrary}>
+                Mes ranges
+              </Button>
+            )}
+            <Button variant="prominent" size="sm" onClick={onMissingRange}>
+              Définir sa range
+            </Button>
+          </div>
         )}
       </Card>
     );

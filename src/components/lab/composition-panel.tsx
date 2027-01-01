@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { Check, Minus } from 'lucide-react';
 import type { RangeView } from '@/components/lab/lab-view';
+import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { PopUpButton } from '@/components/ui/popover';
 import { Segmented } from '@/components/ui/segmented';
@@ -27,12 +28,15 @@ interface CompositionPanelProps {
   /** Colors the grid with the hero's equity against each hand rather than with its weight. */
   showEquity: boolean;
   onShowEquity: (on: boolean) => void;
+  /** Writes the combos left in each cell of the grid. */
+  showCounts: boolean;
+  onShowCounts: (on: boolean) => void;
   onToggle: (ids: number[]) => void;
   onHover: (highlight: { cells: ReadonlySet<number>; color: string } | null) => void;
 }
 
 /** What the range is made of: starting hands preflop, made hands and draws on a board. Each line filters it. */
-export function CompositionPanel({ view, board, showEquity, onShowEquity, onToggle, onHover }: CompositionPanelProps) {
+export function CompositionPanel({ view, board, showEquity, onShowEquity, showCounts, onShowCounts, onToggle, onHover }: CompositionPanelProps) {
   const { reaching, weights, frequencies, total } = view;
   const preflop = board.length === 0;
   const [unit, setUnit] = useState<'combos' | 'share'>('combos');
@@ -99,7 +103,7 @@ export function CompositionPanel({ view, board, showEquity, onShowEquity, onTogg
   if (!groups.length) return null;
   return (
     <Card className="flex shrink-0 flex-col gap-2.5 p-3">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <p className="text-footnote text-muted-foreground">
           <span className="text-callout font-semibold tabular-nums text-foreground">{combos(total)}</span> / {combos(view.reachingTotal)} combos
         </p>
@@ -112,6 +116,16 @@ export function CompositionPanel({ view, board, showEquity, onShowEquity, onTogg
             options={GRID_VIEWS}
             onChange={(value) => onShowEquity(value === 'strength')}
           />
+          <Button
+            variant="gray"
+            size="sm"
+            onClick={() => onShowCounts(!showCounts)}
+            aria-pressed={showCounts}
+            title="Afficher les combos restants dans la grille"
+            className={cn(showCounts && 'bg-primary/15 text-primary hover:bg-primary/20 hover:text-primary')}
+          >
+            Combos
+          </Button>
           <Segmented aria-label="Unité" size="sm" value={unit} options={UNITS} onChange={setUnit} />
         </span>
       </div>

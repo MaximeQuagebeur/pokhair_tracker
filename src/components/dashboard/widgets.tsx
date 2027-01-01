@@ -9,13 +9,15 @@ import { HabitStats } from '@/components/dashboard/stat-cards';
 import { MiniCard } from '@/components/hands/PlayingCard';
 import { Card } from '@/components/ui/card';
 import { useLabQueueHands } from '@/hooks/use-lab-queue';
+import { sessionLabel, useOpenSession } from '@/hooks/use-open-session';
 import { useReplayHand } from '@/hooks/use-replay-hand';
 import { db } from '@/lib/db';
 import { summarizeLab } from '@/lib/lab/summary';
 import type { ActivityCalendar, ActivityDay } from '@/lib/poker/activity';
 import type { DashboardStats } from '@/lib/poker/stats';
-import { sessionRecords, type SessionTable } from '@/lib/poker/tables';
+import { sessionRecords, type SessionRow, type SessionTable } from '@/lib/poker/tables';
 import { cn, formatAmount, formatDuration, formatStake, signed, toneClass } from '@/lib/utils';
+import { useScopeStore } from '@/stores/useScopeStore';
 
 const MIN_SESSIONS = 5;
 const MIN_ROWS = 3;
@@ -56,13 +58,19 @@ function WidgetEmpty({ icon: Icon, children }: { icon: LucideIcon; children: Rea
 
 /** Cash game sessions of the room, latest first. */
 export function LatestSessions({ sessions }: { sessions: SessionTable }) {
+  const openSession = useOpenSession();
+  const open = ({ start, end }: SessionRow) => {
+    // This list ignores the shared filters: left on, they could hide the hands of the session.
+    useScopeStore.getState().setScope({ date: 'all', from: '', to: '', game: 'all', limit: 'all' });
+    openSession({ start, end, label: sessionLabel(start, end) });
+  };
   const latest = [...sessions.rows].reverse();
   return (
     <Widget title="Dernières sessions" more={{ href: '/sessions/', label: 'Voir plus' }}>
       {latest.length ? (
         <FillList items={latest} keyOf={(session) => session.key} rowHeight={42} minRows={MIN_SESSIONS}>
           {(session) => (
-            <div className="flex w-full items-center gap-4 px-4">
+            <button type="button" onClick={() => open(session)} title="Voir les mains" className={cn(ROW, 'h-full gap-4')}>
               <span className="w-14 shrink-0 text-footnote font-medium">{dayFormat.format(session.start)}</span>
               <span className="min-w-0 flex-1 text-caption text-muted-foreground">
                 <span className="block truncate">
@@ -73,7 +81,7 @@ export function LatestSessions({ sessions }: { sessions: SessionTable }) {
               <span className={cn('shrink-0 text-callout font-semibold tabular-nums', toneClass(session.stats.net))}>
                 {signed(formatAmount(session.stats.net, 'eur'), session.stats.net)}
               </span>
-            </div>
+            </button>
           )}
         </FillList>
       ) : (

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useRouter } from 'next/navigation';
-import { CircleHelp, CirclePlay, Copy, Ellipsis, Eraser, Pencil, Redo2, Trash2, Undo2, Users } from 'lucide-react';
+import { CircleHelp, CirclePlay, Copy, Ellipsis, Eraser, Grid3x3, Pencil, Redo2, Trash2, Undo2, Users } from 'lucide-react';
 import { CompositionPanel } from '@/components/lab/composition-panel';
 import { EquityPanel } from '@/components/lab/equity-panel';
 import { DeleteLabDialog, MethodDialog, RangeLibraryDialog, RangeTextDialog, RenameLabDialog, TableDialog } from '@/components/lab/lab-dialogs';
@@ -177,6 +177,7 @@ export function LabWorkspace({ id, record }: { id: string; record: LabRecord | n
   const [askHand] = useState(() => !record);
   const [brush, setBrush] = useState(100);
   const [showEquity, setShowEquity] = useState(false);
+  const [showCounts, setShowCounts] = useState(false);
   const [highlight, setHighlight] = useState<{ cells: ReadonlySet<number>; color: string } | null>(null);
   const [dialog, setDialog] = useState<DialogName | null>(null);
   const closeDialog = () => setDialog(null);
@@ -305,6 +306,8 @@ export function LabWorkspace({ id, record }: { id: string; record: LabRecord | n
     const entry = line.nodes[0].find((n) => n.seat === seat && n.kind !== 'f');
     return entry && (() => showState(select(state, line, 0, entry.index)));
   };
+  const missingSeat = 'hint' in planning ? planning.seat : undefined;
+  const defineMissing = openingOf(missingSeat);
   const handCards = useMemo(() => hero.flatMap((card) => (card === null ? [] : [cardToString(card)])), [hero]);
   const action = target.node ? actionLabel(target.node) : null;
   const subtitle = !target.node
@@ -344,6 +347,7 @@ export function LabWorkspace({ id, record }: { id: string; record: LabRecord | n
                 { label: 'Renommer', icon: <Pencil />, onSelect: () => setDialog('rename') },
                 { label: 'Dupliquer', icon: <Copy />, onSelect: () => void duplicate() },
                 ...(hand ? [{ label: 'Revoir la main', icon: <CirclePlay />, onSelect: replay }] : []),
+                { label: 'Importer une range', icon: <Grid3x3 />, onSelect: () => setDialog('library'), disabled: !editable || !target.opening },
                 { label: 'Retirer la dernière action', icon: <Undo2 />, onSelect: () => edit(undoAction(state)), disabled: !line.nodes.some((n) => n.length) },
                 { label: 'Effacer le déroulé', icon: <Eraser />, onSelect: () => edit(resetLine(state)), disabled: !line.nodes.some((n) => n.length) },
                 { label: 'Méthode et limites', icon: <CircleHelp />, onSelect: () => setDialog('method') },
@@ -381,7 +385,7 @@ export function LabWorkspace({ id, record }: { id: string; record: LabRecord | n
           paintValue={paintValue}
           onWidth={(percent) => setTarget(topRange(percent), 'width')}
           onReset={() => setTarget(null)}
-          onOpenLibrary={() => setDialog('library')}
+          showCounts={showCounts}
           onOpenText={() => setDialog('text')}
           locked={!seatChosen ? 'Choisissez votre main puis votre position pour commencer.' : target.folded && !showsHero ? `${name(villain)} folde : il n’a plus de range.` : undefined}
           hand={seatChosen && showsHero ? handCards : undefined}
@@ -393,7 +397,11 @@ export function LabWorkspace({ id, record }: { id: string; record: LabRecord | n
             <EquityPanel
               reading={lastReading.current}
               hint={hint}
-              onMissingRange={'hint' in planning ? openingOf(planning.seat) : undefined}
+              onMissingRange={defineMissing}
+              onOpenLibrary={() => {
+                defineMissing?.();
+                setDialog('library');
+              }}
               computing={!upToDate}
               realization={street < 3 ? state.realization[street] : null}
               onRealization={(percent) => edit({ ...state, realization: state.realization.map((v, i) => (i === street ? percent : v)) })}
@@ -406,7 +414,7 @@ export function LabWorkspace({ id, record }: { id: string; record: LabRecord | n
                 status={isApplied ? 'applied' : !untouched && appliedSpots.has(spotKey) ? 'modified' : 'proposed'}
                 keepsAll={untouched && !target.opening}
                 onApply={applyProposal}
-                onOpenLibrary={() => setDialog('library')}
+                onOpenLibrary={defineMissing && missingSeat === villain ? undefined : () => setDialog('library')}
               />
             )}
             {editable && (
@@ -415,6 +423,8 @@ export function LabWorkspace({ id, record }: { id: string; record: LabRecord | n
                 board={boardCards}
                 showEquity={showEquity}
                 onShowEquity={setShowEquity}
+                showCounts={showCounts}
+                onShowCounts={setShowCounts}
                 onToggle={toggleGroup}
                 onHover={setHighlight}
               />

@@ -133,7 +133,7 @@ function validUi(library: RangeLibrary, saved: RangeUi | null): RangeUi {
   const rawBrush = saved?.brush && (saved.brush.mode === 'fill' || saved.brush.mode === 'frame') ? saved.brush : DEFAULT_RANGE_UI.brush;
   const cat = rawBrush.cat === '_gum' || library.cats.some((item) => item.id === rawBrush.cat) ? rawBrush.cat : library.cats[0]?.id ?? '_gum';
   const brush = { ...rawBrush, cat };
-  return { selectedId, folderId, brush: { ...brush, frequency: Math.max(5, Math.min(100, Math.round(brush.frequency / 5) * 5)) } };
+  return { selectedId, folderId, mode: saved?.mode === 'read' ? 'read' : 'edit', brush: { ...brush, frequency: Math.max(5, Math.min(100, Math.round(brush.frequency / 5) * 5)) } };
 }
 
 function usageOfCategory(library: RangeLibrary, id: string) {
@@ -148,7 +148,7 @@ function usageOfCategory(library: RangeLibrary, id: string) {
 export function RangeWorkspace() {
   const [library, setLibrary] = useState<RangeLibrary>(() => cloneRange(DEFAULT_RANGE_LIBRARY));
   const [ui, setUi] = useState<RangeUi>(() => cloneRange(DEFAULT_RANGE_UI));
-  const [mode, setMode] = useState<'edit' | 'read'>('edit');
+  const { mode } = ui;
   const [loaded, setLoaded] = useState(false);
   const [storageReady, setStorageReady] = useState(false);
   const [saveState, setSaveState] = useState<'saved' | 'saving' | 'error'>('saved');
@@ -813,7 +813,7 @@ export function RangeWorkspace() {
               variant="prominent"
               onClick={() => {
                 commitLibrary(modal.library);
-                commitUi(validUi(modal.library, modal.ui));
+                commitUi({ ...validUi(modal.library, modal.ui), mode: uiRef.current.mode });
                 setUndo([]);
                 setRedo([]);
                 setClip(null);
@@ -897,7 +897,7 @@ export function RangeWorkspace() {
                 { value: 'read', label: <><Eye className="size-3.5" /> Lecture</> },
                 { value: 'edit', label: <><Pencil className="size-3.5" /> Édition</> },
               ]}
-              onChange={setMode}
+              onChange={(next: RangeUi['mode']) => commitUi({ ...uiRef.current, mode: next })}
             />
           </>
         }

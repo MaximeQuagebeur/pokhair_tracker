@@ -6,9 +6,11 @@ import {
   cloudNeedsFullPush,
   getAccessKey,
   isCloudWeb,
+  isOffline,
   pullFromCloud,
   pushAllToCloud,
   pushChanges,
+  saveOffline,
   syncAnnotations,
 } from '@/lib/cloud/client';
 import type { Room } from '@/lib/poker/types';
@@ -33,6 +35,9 @@ interface SyncState {
   /** Desktop only: Turso connection (null until loaded). */
   cloud: CloudStatus | null;
   cloudError: string | null;
+  /** Nothing is exchanged with the cloud: see `isOffline`. */
+  offline: boolean;
+  setOffline: (offline: boolean) => void;
   chooseFolder: (room?: Room) => Promise<void>;
   resync: (full?: boolean) => Promise<void>;
   refreshCloud: () => Promise<void>;
@@ -65,6 +70,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [cloud, setCloud] = useState<CloudStatus | null>(null);
   const [cloudError, setCloudError] = useState<string | null>(null);
+  const [offline, setOfflineState] = useState(false);
   const running = useRef(false);
   const pending = useRef(false);
   const cloudOn = useRef(false);
@@ -78,7 +84,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       await push();
       setCloudError(null);
     } catch (err) {
-      setCloudError((err as Error).message);
+      // Turned off on purpose during the transfer: not a failure.
+      setCloudError(isOffline() ? null : (err as Error).message);
     }
   }, []);
 
@@ -97,9 +104,9 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     setStatus('syncing');
     setError(null);
     try {
-      if (cloudNeedsFullPush()) await pushSafely(() => pushAllToCloud());
       do {
         pending.current = false;
+        if (cloudNeedsFullPush()) await pushSafely(() => pushAllToCloud());
         const dirs = Object.entries(savedFolders()).filter((e): e is [Room, string] => !!e[1]);
         if (full) await db.files.clear();
         const files = (await Promise.all(dirs.map(([room, dir]) => api.openFolder(dir, room)))).flat();
@@ -134,7 +141,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
 
   /** PWA: incremental download from Turso through /api/cloud. */
   const pullCloud = useCallback(async () => {
-    if (running.current || !getAccessKey()) return;
+    if (running.current || isOffline() || !getAccessKey()) return;
     running.current = true;
     setStatus('syncing');
     setError(null);
@@ -145,6 +152,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       setLastSync(new Date());
       setStatus('idle');
     } catch (err) {
+      if (isOffline()) return setStatus('idle');
       setError((err as Error).message);
       setStatus('error');
     } finally {
@@ -197,6 +205,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const api = window.pokhair;
+    setOfflineState(isOffline());
     setIsDesktop(!!api);
     if (isCloudWeb()) {
       setCloudWeb(true);
@@ -235,6 +244,20 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     };
   }, [syncNotes]);
 
+  const setOffline = useCallback(
+    (next: boolean) => {
+      saveOffline(next);
+      setOfflineState(next);
+      setCloudError(null);
+      if (next) return;
+      // Back online: what changed meanwhile is exchanged at once.
+      if (isCloudWeb()) void pullCloud();
+      else if (Object.values(savedFolders()).some(Boolean)) void syncFolders();
+      else void syncNotes();
+    },
+    [pullCloud, syncFolders, syncNotes],
+  );
+
   const chooseFolder = useCallback(
     async (room: Room = 'winamax') => {
       const api = window.pokhair;
@@ -271,6 +294,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         error,
         cloud,
         cloudError,
+        offline,
+        setOffline,
         chooseFolder,
         resync,
         refreshCloud,

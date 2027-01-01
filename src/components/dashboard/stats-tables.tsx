@@ -1,7 +1,6 @@
 'use client';
 
 import { useMemo, useState, type ReactNode } from 'react';
-import { useRouter } from 'next/navigation';
 import { ChevronDown, ChevronUp, Table2 } from 'lucide-react';
 import { INFO } from '@/components/dashboard/stat-cards';
 import { Card } from '@/components/ui/card';
@@ -9,6 +8,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { PopUpButton } from '@/components/ui/popover';
 import { Segmented } from '@/components/ui/segmented';
 import { FloatingTip } from '@/components/ui/tooltip';
+import { sessionLabel, useOpenSession } from '@/hooks/use-open-session';
 import { isCashHand, type DashboardStats } from '@/lib/poker/stats';
 import {
   buildSessions,
@@ -23,7 +23,6 @@ import {
 import type { HandRecord } from '@/lib/poker/types';
 import { cn, formatAmount, formatDuration, formatNumber, signed, toneClass } from '@/lib/utils';
 import { useDashboardStore } from '@/stores/useDashboardStore';
-import { useHandFilterStore } from '@/stores/useHandFilterStore';
 
 const startFormat = new Intl.DateTimeFormat('fr-FR', {
   day: '2-digit',
@@ -348,19 +347,10 @@ function SessionsTable({ cash }: { cash: HandRecord[] }) {
   const { sessionGap, setSessionGap, sessionGrouping: grouping, setSessionGrouping } = useDashboardStore();
   const sessions = useMemo(() => buildSessions(cash, sessionGap, grouping), [cash, sessionGap, grouping]);
   const played = sessions.total?.sessions ?? 0;
-  const router = useRouter();
-  /** The hand history on the hands of a row. The shared filters stay: they already chose the hands of this table. */
-  const openHands = ({ start, end }: SessionRow) => {
-    const { resetFilters, setFilter, selectHand } = useHandFilterStore.getState();
-    resetFilters();
-    setFilter('session', {
-      start,
-      end,
-      label: grouping === 'session' ? `${startFormat.format(start)} → ${(sameDay(start, end) ? timeFormat : startFormat).format(end)}` : periodLabel(start, grouping),
-    });
-    selectHand(null);
-    router.push('/hands/');
-  };
+  const openSession = useOpenSession();
+  // The shared filters stay: they already chose the hands of this table.
+  const openHands = ({ start, end }: SessionRow) =>
+    openSession({ start, end, label: grouping === 'session' ? sessionLabel(start, end) : periodLabel(start, grouping) });
   return (
     <TableCard
       description={`${played.toLocaleString('fr-FR')} session${played > 1 ? 's' : ''} · une pause de plus de ${sessionGap >= 60 ? `${sessionGap / 60} h` : `${sessionGap} min`} sépare deux sessions`}

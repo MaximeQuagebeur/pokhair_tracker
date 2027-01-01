@@ -89,8 +89,8 @@ export default function ResultsPage() {
   }, [mode, stats, unit, curves, sessions, hands, shown]);
 
   return (
-    // Desktop: fills the window (the bottom padding of the page is given back).
-    <div className="flex flex-col gap-4 md:-mb-5 md:min-h-[calc(100dvh-2.5rem)]">
+    // Desktop: nearly fills the window, with some room left under the chart.
+    <div className="flex flex-col gap-4 md:min-h-[calc(90dvh-2.5rem)]">
       <PageHeader
         title="Résultats"
         subtitle={ROOM_LABELS[room]}

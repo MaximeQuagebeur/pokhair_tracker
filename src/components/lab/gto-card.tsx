@@ -19,7 +19,8 @@ interface GtoCardProps {
   /** No range set yet on a later action: all the hands that got there stay in. */
   keepsAll: boolean;
   onApply: () => void;
-  onOpenLibrary: () => void;
+  /** Left out when the same button is already on screen. */
+  onOpenLibrary?: () => void;
 }
 
 /** Range proposed for an opponent's preflop action, one click away from being his. */
@@ -31,9 +32,11 @@ export function GtoCard({ matching, branch, onBranch, status, keepsAll, onApply,
           Pas de GTO simplifiée pour ce spot
           <InfoTip content={`${matching.reason} Aucune range n’est extrapolée.`} />
         </p>
-        <Button variant="gray" size="sm" onClick={onOpenLibrary}>
-          Ouvrir mes ranges
-        </Button>
+        {onOpenLibrary && (
+          <Button variant="gray" size="sm" onClick={onOpenLibrary}>
+            Ouvrir mes ranges
+          </Button>
+        )}
       </Card>
     );
   }

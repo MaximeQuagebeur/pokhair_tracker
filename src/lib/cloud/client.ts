@@ -8,6 +8,7 @@ import type { CloudCursor, CloudPage } from '@/types/pokhair';
 const ACCESS_KEY = 'pokhair.cloudKey';
 const CURSOR_KEY = (kind: string) => `pokhair.cloudCursor.${kind}`;
 const DIRTY_KEY = 'pokhair.cloudDirty';
+const OFFLINE_KEY = 'pokhair.offline';
 const PUSH_CHUNK = 500;
 const ANNOTATION_POST_CHUNK = 200;
 /** A lab carries its ranges: smaller batches stay under the request size limit. */
@@ -22,6 +23,19 @@ export interface CloudPayload {
 /** Web build deployed on Vercel (not the Electron app). */
 export const isCloudWeb = () => process.env.NEXT_PUBLIC_CLOUD === '1' && typeof window !== 'undefined' && !window.pokhair;
 
+/**
+ * Offline mode, chosen in the settings on this device: nothing is sent to the cloud nor read from it. Checked before
+ * every request, so that turning it on also stops a transfer under way.
+ */
+export const isOffline = () => localStorage.getItem(OFFLINE_KEY) === '1';
+export function saveOffline(offline: boolean) {
+  if (offline) localStorage.setItem(OFFLINE_KEY, '1');
+  else localStorage.removeItem(OFFLINE_KEY);
+}
+function assertOnline() {
+  if (isOffline()) throw new Error('Mode hors ligne activé : désactivez-le dans les réglages.');
+}
+
 export const getAccessKey = () => localStorage.getItem(ACCESS_KEY);
 export const setAccessKey = (key: string) => localStorage.setItem(ACCESS_KEY, key.trim());
 
@@ -31,6 +45,7 @@ export function resetCloudCursors() {
 }
 
 async function api<T>(params: Record<string, string>, body?: unknown): Promise<T> {
+  assertOnline();
   const key = getAccessKey();
   if (!key) throw new Error('Clé d’accès manquante : renseignez-la dans les réglages.');
   const post = body !== undefined;
@@ -89,12 +104,19 @@ export async function fetchHandTexts(ids: string[]): Promise<HandText[]> {
   return result;
 }
 
-/** Desktop: pushes changed records; on failure, flags a full re-upload for the next sync. */
+/** Desktop: every write to the cloud goes through here. */
+async function pushFromDesktop(payload: CloudPayload & Partial<AnnotationPayload>) {
+  assertOnline();
+  await window.pokhair!.pushToCloud(payload);
+}
+
+/** Desktop: pushes changed records; on failure or offline, flags a full re-upload for the next sync. */
 export async function pushChanges(payload: CloudPayload) {
   const api = window.pokhair;
   if (!api || (!payload.hands.length && !payload.texts.length && !payload.tournaments.length)) return;
+  if (isOffline()) return localStorage.setItem(DIRTY_KEY, '1');
   try {
-    await api.pushToCloud(payload);
+    await pushFromDesktop(payload);
   } catch (err) {
     localStorage.setItem(DIRTY_KEY, '1');
     throw err;
@@ -106,9 +128,11 @@ export const cloudNeedsFullPush = () => localStorage.getItem(DIRTY_KEY) === '1';
 /** Desktop: re-uploads the whole local database (first connection, or after a failed push). */
 export async function pushAllToCloud(onProgress?: (done: number, total: number) => void) {
   const api = window.pokhair;
-  if (!api) return;
+  if (!api || isOffline()) return;
+  // Until the end: an upload cut short (error, offline mode, closed window) starts again at the next sync.
+  localStorage.setItem(DIRTY_KEY, '1');
   const total = await db.hands.count();
-  await api.pushToCloud({ hands: [], texts: [], tournaments: await db.tournaments.toArray(), ...(await localAnnotations(true)) });
+  await pushFromDesktop({ hands: [], texts: [], tournaments: await db.tournaments.toArray(), ...(await localAnnotations(true)) });
   // The cloud may be a new database: pull every note / tag again.
   for (const kind of ANNOTATION_KINDS) localStorage.removeItem(CURSOR_KEY(kind));
   let lastId = '';
@@ -117,7 +141,7 @@ export async function pushAllToCloud(onProgress?: (done: number, total: number) 
     const hands = await db.hands.where(':id').above(lastId).limit(PUSH_CHUNK).toArray();
     if (!hands.length) break;
     const texts = (await db.handTexts.bulkGet(hands.map((h) => h.id))).filter((t): t is HandText => !!t);
-    await api.pushToCloud({ hands, texts, tournaments: [] });
+    await pushFromDesktop({ hands, texts, tournaments: [] });
     lastId = hands[hands.length - 1].id;
     done += hands.length;
     onProgress?.(done, total);
@@ -128,7 +152,7 @@ export async function pushAllToCloud(onProgress?: (done: number, total: number) 
 async function pushAnnotations(pending: AnnotationPayload) {
   const desktop = window.pokhair;
   if (desktop) {
-    await desktop.pushToCloud({ hands: [], texts: [], tournaments: [], ...pending });
+    await pushFromDesktop({ hands: [], texts: [], tournaments: [], ...pending });
     return;
   }
   for (const kind of ANNOTATION_KINDS) {
@@ -142,13 +166,15 @@ async function pushAnnotations(pending: AnnotationPayload) {
 
 function fetchAnnotationChanges(kind: AnnotationKind, cursor: CloudCursor): Promise<CloudPage<unknown>> {
   const desktop = window.pokhair;
+  assertOnline();
   return desktop
     ? desktop.cloudChanges(kind, cursor)
     : api<CloudPage<unknown>>({ kind, stamp: String(cursor.stamp), id: cursor.id });
 }
 
 async function runAnnotationSync() {
-  if (window.pokhair && !(await window.pokhair.cloudStatus()).configured) return;
+  // Offline, the edits stay flagged: they leave with the next sync.
+  if (isOffline() || (window.pokhair && !(await window.pokhair.cloudStatus()).configured)) return;
   const pending = await localAnnotations();
   if (ANNOTATION_KINDS.some((kind) => pending[kind].length)) {
     await pushAnnotations(pending);

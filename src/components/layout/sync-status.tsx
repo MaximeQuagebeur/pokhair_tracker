@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { CircleCheck, FolderX, LoaderCircle, TriangleAlert } from 'lucide-react';
+import { CircleCheck, CloudOff, FolderX, LoaderCircle, TriangleAlert } from 'lucide-react';
 import { useSync } from '@/components/providers/sync-provider';
 import { cn } from '@/lib/utils';
 
@@ -9,8 +9,17 @@ const timeFormat = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '
 
 /** One-line sync feedback (sidebar footer, settings). */
 export function SyncStatus({ className }: { className?: string }) {
-  const { status, progress, lastSync, error } = useSync();
+  const { status, progress, lastSync, error, offline, isCloudWeb } = useSync();
   const base = cn('flex min-w-0 items-center gap-2 text-footnote', className);
+  // A missing history folder comes first on the desktop: there is nothing to show without it.
+  if (offline && (status === 'idle' || (isCloudWeb && status === 'no-folder'))) {
+    return (
+      <Link href="/settings" className={cn(base, 'text-muted-foreground hover:text-foreground')} title="Rien n’est échangé avec le cloud" role="status">
+        <CloudOff className="size-3.5 shrink-0" />
+        <span className="truncate">Hors ligne{lastSync && ` · ${timeFormat.format(lastSync)}`}</span>
+      </Link>
+    );
+  }
   switch (status) {
     case 'syncing':
       return (

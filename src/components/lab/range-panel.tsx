@@ -37,7 +37,10 @@ interface RangePanelProps {
   paintValue: (ids: number[]) => number;
   onWidth: (percent: number) => void;
   onReset: () => void;
-  onOpenLibrary: () => void;
+  /** Adds a library button to the toolbar. */
+  onOpenLibrary?: () => void;
+  /** Combos left written in each cell. Left out, the toolbar has its own toggle. */
+  showCounts?: boolean;
   /** Nothing can be edited (position not chosen, player who folds): says why. */
   locked?: string;
   /** The hero's hole cards, when he is the player displayed: shown on the grid, never edited. */
@@ -57,7 +60,8 @@ interface RangePanelProps {
 
 export function RangePanel(props: RangePanelProps) {
   const { title, subtitle, view, brush, onBrush, showEquity } = props;
-  const [showCounts, setShowCounts] = useState(false);
+  const [ownCounts, setOwnCounts] = useState(false);
+  const showCounts = props.showCounts ?? ownCounts;
   const { opening } = view.target;
   // Slider of the opening range: share of every hand, known cards included, so that it does not depend on the board.
   const width = useMemo(() => Math.round((sumWeights(view.frequencies) / COMBOS) * 1000) / 10, [view.frequencies]);
@@ -113,10 +117,12 @@ export function RangePanel(props: RangePanelProps) {
             onChange={(v) => onBrush(Number(v))}
           />
           <span className="ml-auto flex items-center gap-1">
-            <IconToggle label="Afficher les combos restants" pressed={showCounts} onClick={() => setShowCounts(!showCounts)}>
-              <Hash />
-            </IconToggle>
-            {opening && (
+            {props.showCounts === undefined && (
+              <IconToggle label="Afficher les combos restants" pressed={ownCounts} onClick={() => setOwnCounts(!ownCounts)}>
+                <Hash />
+              </IconToggle>
+            )}
+            {opening && props.onOpenLibrary && (
               <Button variant="ghost" size="icon-sm" onClick={props.onOpenLibrary} aria-label="Charger une range" title="Charger une range du module Ranges">
                 <Grid3x3 />
               </Button>

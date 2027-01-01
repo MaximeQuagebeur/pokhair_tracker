@@ -2,13 +2,14 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { CircleCheck, Cloud, LoaderCircle, RefreshCw, TriangleAlert } from 'lucide-react';
+import { CircleCheck, Cloud, CloudOff, LoaderCircle, RefreshCw, TriangleAlert } from 'lucide-react';
 import { RoomLogo } from '@/components/layout/room-logo';
 import { SyncStatus } from '@/components/layout/sync-status';
 import { useSync } from '@/components/providers/sync-provider';
 import { Button } from '@/components/ui/button';
 import { List, ListRow, ListSection } from '@/components/ui/list';
 import { PageHeader } from '@/components/ui/page-header';
+import { Switch } from '@/components/ui/switch';
 import { Segmented } from '@/components/ui/segmented';
 import { getAccessKey, resetCloudCursors, setAccessKey } from '@/lib/cloud/client';
 import { clearDatabase, db } from '@/lib/db';
@@ -54,7 +55,7 @@ function ErrorNote({ message }: { message: string }) {
 
 /** Desktop: Turso credentials (stored encrypted by the Electron main process). */
 function DesktopCloudSection() {
-  const { cloud, cloudError, status, progress, refreshCloud, pushAll } = useSync();
+  const { cloud, cloudError, offline, status, progress, refreshCloud, pushAll } = useSync();
   const [url, setUrl] = useState('');
   const [token, setToken] = useState('');
   const [saving, setSaving] = useState(false);
@@ -85,21 +86,27 @@ function DesktopCloudSection() {
   };
 
   const error = formError ?? cloudError;
+  // Connecting would send the hands: the form waits for the offline mode to be turned off.
+  if (offline && !cloud?.configured) return null;
   return (
     <ListSection
-      title="Cloud (Turso)"
-      footer="Envoie chaque main analysée vers votre base Turso pour la consulter sur iPhone. Le jeton est chiffré localement et n'est jamais renvoyé à l'interface."
+      title={cloud?.configured ? 'Cloud (Turso)' : 'Cloud (Turso) · facultatif'}
+      footer={
+        cloud?.configured
+          ? "Envoie chaque main analysée vers votre base Turso pour la consulter sur iPhone. Le jeton est chiffré localement et n'est jamais renvoyé à l'interface."
+          : 'L’application fonctionne entièrement sans base : vos données restent sur cet appareil. Connectez-en une seulement pour retrouver vos mains sur iPhone.'
+      }
     >
       {cloud?.configured ? (
         <List>
           <ListRow
-            leading={<CircleCheck className="size-5 text-positive" />}
-            title="Connecté"
+            leading={offline ? <CloudOff className="size-5 text-muted-foreground" /> : <CircleCheck className="size-5 text-positive" />}
+            title={offline ? 'En pause' : 'Connecté'}
             subtitle={<span className="font-mono">{cloud.url}</span>}
           />
           <ListRow
             onClick={pushAll}
-            disabled={busy}
+            disabled={busy || offline}
             title={<span className="text-primary">{busy && progress.total ? `Envoi… ${progress.done} / ${progress.total}` : 'Tout renvoyer'}</span>}
             trailing={busy && <LoaderCircle className="size-4 animate-spin" />}
           />
@@ -201,7 +208,7 @@ const FOLDER_HINTS: Record<Room, string> = {
 };
 
 export default function SettingsPage() {
-  const { folders, isDesktop, isCloudWeb, status, chooseFolder, resync } = useSync();
+  const { cloud, folders, isDesktop, isCloudWeb, offline, setOffline, status, chooseFolder, resync } = useSync();
   const hasFolder = !!(folders.winamax || folders.betclic);
   const handCount = useLiveQuery(() => db.hands.count(), []);
   const tournamentCount = useLiveQuery(() => db.tournaments.count(), []);
@@ -225,7 +232,8 @@ export default function SettingsPage() {
           </List>
         </ListSection>
 
-        {!isCloudWeb && (
+        {/* The web version reads the cloud, unless it is used on its own. */}
+        {(!isCloudWeb || offline) && (
           <ListSection
             title="Dossiers d'historique"
             footer={
@@ -269,8 +277,28 @@ export default function SettingsPage() {
           </ListSection>
         )}
 
+        <ListSection
+          title="Confidentialité"
+          footer={
+            offline
+              ? 'Rien ne quitte cet appareil : ni mains, ni notes, ni tags, ni ranges, ni labs. Ce qui change entre-temps sera envoyé si vous désactivez ce mode.'
+              : isCloudWeb
+                ? 'Activé, l’application fonctionne sans base : vous importez vos historiques depuis cet appareil, et les données déjà téléchargées restent disponibles.'
+                : !cloud?.configured
+                  ? 'Aucune base n’est connectée : vos données sont déjà uniquement sur cet appareil. Activé, ce mode masque aussi la connexion au cloud.'
+                  : 'Activé, toute l’application fonctionne en local : vos mains sont lues depuis vos dossiers et rien n’est envoyé à la base Turso. Ce qui y est déjà y reste.'
+          }
+        >
+          <List>
+            <ListRow
+              leading={<CloudOff className="size-5 text-muted-foreground" />}
+              title="Mode hors ligne"
+              trailing={<Switch aria-label="Mode hors ligne" checked={offline} onChange={setOffline} />}
+            />
+          </List>
+        </ListSection>
         {isDesktop && <DesktopCloudSection />}
-        {isCloudWeb && <WebCloudSection />}
+        {isCloudWeb && !offline && <WebCloudSection />}
 
         <ListSection title="Données" footer="Les fichiers source ne sont jamais modifiés.">
           <List>
