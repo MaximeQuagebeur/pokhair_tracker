@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useRouter } from 'next/navigation';
-import { ClipboardPaste, Copy, Ellipsis, FlaskConical, ListTodo, NotebookPen, Pencil, Plus, SearchX, Trash2 } from 'lucide-react';
+import { ClipboardPaste, Copy, Ellipsis, FlaskConical, ListTodo, NotebookPen, Pencil, Plus, Scale, SearchX, Trash2 } from 'lucide-react';
 import { MiniCard } from '@/components/hands/PlayingCard';
 import { DeleteLabDialog, ImportTextDialog, RenameLabDialog } from '@/components/lab/lab-dialogs';
 import { createLabFromText } from '@/components/lab/send-to-lab';
@@ -83,6 +83,10 @@ export function LabDirectory() {
             <Link href="/lab/queue/" className={cn(buttonVariants({ variant: 'gray' }), 'md:hidden')} aria-label="Mains à lab">
               <ListTodo />
               {queue?.size || null}
+            </Link>
+            {/* The phone tab bar is full: the equity calculator is reached from here. */}
+            <Link href="/ekouilab/" aria-label="Ekouilab" title="Calculateur d’équité" className={cn(buttonVariants({ variant: 'gray', size: 'icon' }), 'md:hidden')}>
+              <Scale />
             </Link>
             <Button variant="gray" onClick={() => setImporting(true)} aria-label="Coller une main" title="Créer un lab depuis l’historique texte d’une main">
               <ClipboardPaste />

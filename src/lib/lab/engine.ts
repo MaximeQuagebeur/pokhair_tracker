@@ -161,7 +161,16 @@ export interface CombosJob {
   samples?: number;
 }
 
-export type LabJob = EquityJob | StrengthJob | CombosJob;
+/** Equity of 2 to 6 players who each hold a range (an exact hand is a range of one combo). */
+export interface MatchupJob {
+  type: 'matchup';
+  board: number[];
+  players: Weights[];
+  /** Draws, when the spot is simulated: preflop or multiway. */
+  samples: number;
+}
+
+export type LabJob = EquityJob | StrengthJob | CombosJob | MatchupJob;
 
 export interface PlayerEquity {
   equity: number;
@@ -193,12 +202,25 @@ export interface CombosResult {
   combos: Float32Array;
 }
 
+export interface MatchupResult {
+  type: 'matchup';
+  exact: boolean;
+  /** Boards enumerated or hands drawn. */
+  count: number;
+  /** Standard error of the first player's equity (0 when exact). */
+  error: number;
+  players: PlayerEquity[];
+  tie: number;
+  /** Heads-up, on a flop or a turn: first player's equity once each card falls. */
+  cards: { card: number; equity: number }[];
+}
+
 export interface FailedResult {
   type: 'error';
   message: string;
 }
 
-export type LabResult = EquityResult | StrengthResult | CombosResult | FailedResult;
+export type LabResult = EquityResult | StrengthResult | CombosResult | MatchupResult | FailedResult;
 
 const EMPTY: FailedResult = { type: 'error', message: 'range vide' };
 const CONFLICT: FailedResult = { type: 'error', message: 'ranges incompatibles (cartes en commun)' };
@@ -373,8 +395,9 @@ function multiwayExact(hero: number[], board: number[], ranges: Weights[]): LabR
   };
 }
 
-function simulate(hero: number[], board: number[], ranges: Weights[], samples: number): LabResult {
-  const used = usedCards(hero, board);
+/** `hero` null: every player has a range, the first one being the reference of the standard error. */
+function simulate(hero: number[] | null, board: number[], ranges: Weights[], samples: number): EquityResult | FailedResult {
+  const used = usedCards(hero ?? [], board);
   const players = ranges.length;
   const next = random(20261011);
   const lists = ranges.map((range) => liveCombos(range, used));
@@ -442,11 +465,14 @@ function simulate(hero: number[], board: number[], ranges: Weights[], samples: n
         break;
       }
     }
-    buffer[5] = hero[0];
-    buffer[6] = hero[1];
-    const mine = score(buffer, 7);
+    let mine = -1;
+    if (hero) {
+      buffer[5] = hero[0];
+      buffer[6] = hero[1];
+      mine = score(buffer, 7);
+    }
     let best = mine;
-    let winners = 1;
+    let winners = hero ? 1 : 0;
     for (let v = 0; v < players; v++) {
       buffer[5] = COMBO_A[picks[v]];
       buffer[6] = COMBO_B[picks[v]];
@@ -462,6 +488,9 @@ function simulate(hero: number[], board: number[], ranges: Weights[], samples: n
       squares += share * share;
       if (winners === 1) wins[0]++;
       else tie++;
+    } else if (!hero) {
+      if (scores[0] === best) squares += share * share;
+      if (winners > 1) tie++;
     }
     for (let v = 0; v < players; v++) {
       if (scores[v] !== best) continue;
@@ -470,7 +499,7 @@ function simulate(hero: number[], board: number[], ranges: Weights[], samples: n
     }
     n++;
   }
-  const equity = shares[0] / samples;
+  const equity = shares[hero ? 0 : 1] / samples;
   return {
     type: 'equity',
     exact: false,
@@ -479,6 +508,121 @@ function simulate(hero: number[], board: number[], ranges: Weights[], samples: n
     players: Array.from(shares, (share, i) => ({ equity: share / samples, win: wins[i] / samples })),
     tie: tie / samples,
   };
+}
+
+/** Combos of a player sorted by score on a complete board, for the sweep of `matchupExact`. */
+function sortByScore(ids: number[], x: number, y: number, buffer: Int32Array, keys: Float64Array) {
+  let n = 0;
+  for (const id of ids) {
+    const a = COMBO_A[id];
+    const b = COMBO_B[id];
+    if (a === x || a === y || b === x || b === y) continue;
+    buffer[5] = a;
+    buffer[6] = b;
+    keys[n++] = score(buffer, 7) * 2048 + id;
+  }
+  const sorted = keys.subarray(0, n);
+  sorted.sort();
+  return sorted;
+}
+
+/**
+ * Two ranges on every runout. On each board both are swept by increasing score: running totals, overall and by card,
+ * give the weight a combo beats without the ones sharing a card with it, and without comparing every pair.
+ */
+function matchupExact(board: number[], [first, second]: Weights[]): MatchupResult | FailedResult {
+  const used = usedCards(board);
+  const mine = liveCombos(first, used);
+  const theirs = liveCombos(second, used);
+  if (!mine.length || !theirs.length) return EMPTY;
+  const buffer = new Int32Array(7);
+  const myKeys = new Float64Array(mine.length);
+  const theirKeys = new Float64Array(theirs.length);
+  const all = new Float64Array(53);
+  const below = new Float64Array(53);
+  const level = new Float64Array(53);
+  /** Index 52 holds the sum over the cards. */
+  const add = (sums: Float64Array, id: number, weight: number) => {
+    sums[52] += weight;
+    sums[COMBO_A[id]] += weight;
+    sums[COMBO_B[id]] += weight;
+  };
+  const without = (sums: Float64Array, id: number) => sums[52] - sums[COMBO_A[id]] - sums[COMBO_B[id]];
+  const won = new Float64Array(52);
+  const dealt = new Float64Array(52);
+  let win = 0;
+  let tie = 0;
+  let total = 0;
+  let count = 0;
+
+  eachRunout(board, used, buffer, (x, y) => {
+    const a = sortByScore(mine, x, y, buffer, myKeys);
+    const b = sortByScore(theirs, x, y, buffer, theirKeys);
+    all.fill(0);
+    below.fill(0);
+    level.fill(0);
+    for (const key of b) add(all, key % 2048, second[key % 2048]);
+    let boardWin = 0;
+    let boardTie = 0;
+    let boardTotal = 0;
+    let next = 0;
+    let current = -1;
+    for (const key of a) {
+      const id = key % 2048;
+      const value = Math.floor(key / 2048);
+      if (value !== current) {
+        current = value;
+        for (let i = 0; i < 53; i++) below[i] += level[i];
+        level.fill(0);
+        for (; next < b.length && b[next] < value * 2048; next++) add(below, b[next] % 2048, second[b[next] % 2048]);
+        for (; next < b.length && b[next] < (value + 1) * 2048; next++) add(level, b[next] % 2048, second[b[next] % 2048]);
+      }
+      const weight = first[id];
+      // The same combo in the other range was taken off twice: once for each of its cards.
+      boardWin += weight * without(below, id);
+      boardTie += weight * (without(level, id) + second[id]);
+      boardTotal += weight * (without(all, id) + second[id]);
+    }
+    win += boardWin;
+    tie += boardTie;
+    total += boardTotal;
+    // Boards taken by an exact hand cannot come.
+    if (boardTotal > 1e-6) count++;
+    for (const card of [x, y]) {
+      if (card < 0) continue;
+      won[card] += boardWin + boardTie / 2;
+      dealt[card] += boardTotal;
+    }
+  });
+  if (!(total > 1e-6)) return CONFLICT;
+  win /= total;
+  tie /= total;
+  return {
+    type: 'matchup',
+    exact: true,
+    count,
+    error: 0,
+    players: [
+      { equity: win + tie / 2, win },
+      { equity: 1 - win - tie / 2, win: Math.max(0, 1 - win - tie) },
+    ],
+    tie,
+    cards: Array.from(dealt, (weight, card) => ({ card, equity: won[card] / weight })).filter(({ card }) => dealt[card] > 1e-6),
+  };
+}
+
+function runMatchup({ board, players, samples }: MatchupJob): MatchupResult | FailedResult {
+  const used = usedCards(board);
+  const live = players.map((range) => liveCombos(range, used));
+  if (live.some((ids) => !ids.length)) return EMPTY;
+  // Cards of the exact hands leave the ranges of the others, rather than being drawn then rejected.
+  const ranges = players.map((range, p) => {
+    const taken = usedCards(...live.flatMap((ids, q) => (q !== p && ids.length === 1 ? [[COMBO_A[ids[0]], COMBO_B[ids[0]]]] : [])));
+    return range.map((weight, id) => (taken[COMBO_A[id]] || taken[COMBO_B[id]] ? 0 : weight));
+  });
+  if (board.length && players.length === 2) return matchupExact(board, ranges);
+  const drawn = simulate(null, board, ranges, samples);
+  return drawn.type === 'error' ? drawn : { ...drawn, type: 'matchup', players: drawn.players.slice(1), cards: [] };
 }
 
 function rankStrength({ board, range, samples = 400 }: StrengthJob): StrengthResult {
@@ -553,6 +697,7 @@ function equityByCombo({ hero, board, range, samples = 400 }: CombosJob): LabRes
 export function runJob(job: LabJob): LabResult {
   if (job.type === 'strength') return rankStrength(job);
   if (job.type === 'combos') return equityByCombo(job);
+  if (job.type === 'matchup') return runMatchup(job);
   const { hero, board, ranges } = job;
   if (!ranges.length) return { type: 'error', message: 'aucun adversaire' };
   if (!board.length) return simulate(hero, board, ranges, job.samples ?? (ranges.length === 1 ? 1_000_000 : 600_000));

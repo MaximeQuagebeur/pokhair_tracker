@@ -1,4 +1,4 @@
-import { BookUser, CalendarClock, ChartColumn, ChartLine, Crosshair, FlaskConical, Grid3x3, LayoutDashboard, ListTodo, ListVideo, SearchCheck, Settings, type LucideIcon } from 'lucide-react';
+import { BookUser, CalendarClock, ChartColumn, ChartLine, Crosshair, FlaskConical, Grid3x3, LayoutDashboard, ListTodo, ListVideo, Scale, SearchCheck, Settings, type LucideIcon } from 'lucide-react';
 
 export interface AppModule {
   href: string;
@@ -27,6 +27,7 @@ export const MODULES: AppModule[] = [
   { href: '/sessions', label: 'Sessions', icon: CalendarClock, enabled: true, section: 'Base de données', sidebarOnly: true },
   { href: '/players', label: 'Répertoire', icon: BookUser, enabled: true, section: 'Base de données' },
   { href: '/ranges', label: 'Ranges', icon: Grid3x3, enabled: true, section: 'Outils' },
+  { href: '/ekouilab', label: 'Ekouilab', icon: Scale, enabled: true, section: 'Outils', sidebarOnly: true },
   { href: '/lab', label: 'Mes labs', icon: FlaskConical, enabled: true, section: 'Le Lab' },
   { href: LAB_QUEUE_HREF, label: 'Mains à lab', icon: ListTodo, enabled: true, section: 'Le Lab', sidebarOnly: true },
   { href: '/hud', label: 'HUD', icon: Crosshair, enabled: false, section: 'Outils' },

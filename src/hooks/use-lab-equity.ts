@@ -1,14 +1,13 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import type { LabPlan } from '@/lib/lab/analysis';
-import { runJob, type LabResult } from '@/lib/lab/engine';
+import { runJob, type LabJob, type LabResult } from '@/lib/lab/engine';
 
 const DEBOUNCE_MS = 140;
 
 /** Runs a plan in a worker; a newer plan interrupts the one being computed. Returns the last finished one. */
-export function useLabEquity(plan: LabPlan | null) {
-  const [done, setDone] = useState<{ plan: LabPlan; results: LabResult[] } | null>(null);
+export function useLabEquity<Plan extends { jobs: LabJob[] }>(plan: Plan | null) {
+  const [done, setDone] = useState<{ plan: Plan; results: LabResult[] } | null>(null);
   const worker = useRef<Worker | null>(null);
   const busy = useRef(false);
 

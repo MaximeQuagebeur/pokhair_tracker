@@ -39,6 +39,10 @@ interface RangePanelProps {
   locked?: string;
   /** The hero's hole cards, when he is the player displayed: shown on the grid, never edited. */
   hand?: string[];
+  /** Replaces the explanation shown next to the hand. */
+  handHint?: string;
+  /** More ways to fill the range, under the toolbar. */
+  shortcuts?: ReactNode;
   /** Goes to the opening range, when no hand gets to the displayed action. */
   onOpening?: () => void;
   onOpenText: () => void;
@@ -67,7 +71,7 @@ export function RangePanel(props: RangePanelProps) {
             <MiniCard key={card} card={card} />
           ))}
           <span className="ml-2 text-footnote text-muted-foreground">
-            {props.hand.length === 2 ? 'Votre main est connue : votre range se limite à ce combo.' : 'Choisissez vos deux cartes dans le déroulé.'}
+            {props.handHint ?? (props.hand.length === 2 ? 'Votre main est connue : votre range se limite à ce combo.' : 'Choisissez vos deux cartes dans le déroulé.')}
           </span>
         </div>
       ) : (
@@ -120,6 +124,7 @@ export function RangePanel(props: RangePanelProps) {
           </span>
         </div>
       )}
+      {props.shortcuts && !props.hand && <div className="flex flex-wrap items-center gap-1.5 border-b px-3 py-2">{props.shortcuts}</div>}
 
       <div className="relative min-h-0 flex-1 p-2">
         <div className="lg:h-full" inert={!!props.locked || !!props.hand}>

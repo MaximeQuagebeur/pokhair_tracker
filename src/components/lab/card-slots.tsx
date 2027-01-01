@@ -60,7 +60,7 @@ export function CardSlots({ label, cards, used, onChange, disabled, autoOpen }: 
 
   return (
     <>
-      <div ref={anchor} className="flex gap-1" tabIndex={-1}>
+      <div ref={anchor} className="flex gap-1 outline-none" tabIndex={-1}>
         {cards.map((card, i) => (
           <button
             key={i}
