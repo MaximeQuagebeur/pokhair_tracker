@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { PLAYER_COLORS } from '@/components/equity/player-list';
 import { MiniCard } from '@/components/hands/PlayingCard';
@@ -15,75 +16,84 @@ const points = (delta: number) => `${delta > 0 ? '+' : delta < 0 ? '−' : ''}${
 
 interface EquityResultsProps {
   title: string;
+  /** Number of players, known before anything is computed. */
+  count: number;
   result: MatchupResult | null;
   /** What is missing to compute anything. */
   hint: string | null;
   /** Goes to what is missing. */
   onFix?: () => void;
   computing: boolean;
+  /** Settings of the simulation. */
+  children?: ReactNode;
 }
 
-/** Equity of each player, with the share of the pots won alone and split. */
-export function EquityResults({ title, result, hint, onFix, computing }: EquityResultsProps) {
-  if (hint || !result) {
-    return (
-      <Card className="flex min-h-[72px] shrink-0 items-center justify-between gap-3 px-4 py-3">
-        <p className="flex items-center gap-2 text-footnote text-muted-foreground">
-          {!hint && <LoaderCircle className="size-4 shrink-0 animate-spin" />}
-          {hint ?? 'Calcul en cours…'}
-        </p>
+/** By number of players, from 3. */
+const COLUMNS = ['md:grid-cols-3', 'md:grid-cols-4', 'md:grid-cols-5', 'md:grid-cols-6'];
+
+function methodOf({ exact, count, error }: MatchupResult) {
+  if (exact) return `Calcul exact · ${count.toLocaleString('fr-FR')} board${count > 1 ? 's' : ''} possible${count > 1 ? 's' : ''}`;
+  return `Simulation de ${count.toLocaleString('fr-FR')} mains · ± ${(error * 196).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} pt`;
+}
+
+/** Equity of each player side by side over a shared bar. Keeps its height while there is nothing to show. */
+export function EquityResults({ title, count, result: computed, hint, onFix, computing, children }: EquityResultsProps) {
+  const result = hint ? null : computed;
+  const duel = count === 2;
+  return (
+    <Card className="shrink-0 px-5 pb-3.5 pt-2.5" aria-busy={computing}>
+      <div className="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1">
+        <h2 className="label-caps">{title}</h2>
+        {result ? (
+          <p className="text-caption tabular-nums text-muted-foreground">{methodOf(result)}</p>
+        ) : (
+          <p className="flex items-center gap-2 text-footnote text-foreground">
+            {!hint && <LoaderCircle className="size-4 shrink-0 animate-spin" />}
+            {hint ?? 'Calcul en cours…'}
+          </p>
+        )}
         {hint && onFix && (
           <Button variant="tinted" size="sm" onClick={onFix}>
             Afficher
           </Button>
         )}
-      </Card>
-    );
-  }
-  const { players, exact, count, error } = result;
-  const [you] = players;
-  return (
-    <Card className={cn('shrink-0 overflow-hidden transition-opacity', computing && 'opacity-60')} aria-busy={computing}>
-      <div className="px-4 pb-3 pt-3">
-        <p className="label-caps truncate">{title}</p>
-        <p className="mt-0.5 text-[30px] font-bold leading-tight tracking-tight tabular-nums text-primary">{formatPercent(you.equity, 2)}</p>
-        <p className="text-caption text-muted-foreground">Votre équité</p>
+        {children && <div className="ml-auto">{children}</div>}
       </div>
-      <div className="flex h-2 gap-px bg-fill-tertiary" aria-hidden>
-        {players.map((player, i) => (
+      <dl className={cn('mt-1 grid gap-x-6 gap-y-3 transition-opacity', duel ? 'grid-cols-2' : ['grid-cols-2', COLUMNS[count - 3]], result && computing && 'opacity-60')}>
+        {Array.from({ length: count }, (_, i) => {
+          const player = result?.players[i];
+          return (
+            <div key={i} className={cn('flex min-w-0 flex-col', duel && i === 1 && 'items-end text-right')}>
+              <dt className="flex max-w-full items-center gap-2 text-callout font-semibold">
+                <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: PLAYER_COLORS[i] }} />
+                <span className="truncate">{playerName(i, count)}</span>
+              </dt>
+              <dd
+                title={player && `Équité : ${formatPercent(player.equity, 2)}`}
+                className={cn('font-bold leading-tight tracking-tight tabular-nums', duel ? 'text-[38px]' : 'text-[32px]', !player ? 'text-tertiary' : i === 0 && 'text-primary')}
+              >
+                {player ? formatPercent(player.equity) : '–'}
+              </dd>
+              <dd className="text-footnote tabular-nums text-muted-foreground">
+                {player ? (
+                  <>
+                    <span className="whitespace-nowrap" title="Pots gagnés seul">Gagne {formatPercent(player.win)}</span>
+                    {' · '}
+                    <span className="whitespace-nowrap" title="Part d’équité venant des pots partagés">partage {formatPercent(Math.max(0, player.equity - player.win))}</span>
+                  </>
+                ) : (
+                  '\u00a0'
+                )}
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
+      <div className={cn('mt-2 flex h-3.5 gap-0.5 overflow-hidden rounded bg-fill-tertiary transition-opacity', computing && 'opacity-60')} aria-hidden>
+        {result?.players.map((player, i) => (
           <span key={i} className="transition-[width] duration-300" style={{ width: `${player.equity * 100}%`, backgroundColor: PLAYER_COLORS[i] }} />
         ))}
       </div>
-      <table className="w-full text-footnote tabular-nums">
-        <thead>
-          <tr className="label-caps">
-            <td />
-            <th scope="col" className="h-8 text-right" title="Part du pot gagnée en moyenne">Équité</th>
-            <th scope="col" className="pl-3 text-right" title="Pots gagnés seul">Gagne</th>
-            <th scope="col" className="pl-3 pr-4 text-right" title="Part d’équité venant des pots partagés">Partage</th>
-          </tr>
-        </thead>
-        <tbody>
-          {players.map(({ equity, win }, i) => (
-            <tr key={i} className="border-t">
-              <th scope="row" className="h-8 pl-4 text-left font-medium">
-                <span className="flex items-center gap-2">
-                  <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: PLAYER_COLORS[i] }} />
-                  {playerName(i, players.length)}
-                </span>
-              </th>
-              <td className="text-right font-bold">{formatPercent(equity)}</td>
-              <td className="text-right text-muted-foreground">{formatPercent(win)}</td>
-              <td className="pr-4 text-right text-muted-foreground">{formatPercent(Math.max(0, equity - win))}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <p className="border-t px-4 py-2 text-caption text-muted-foreground">
-        {exact
-          ? `Calcul exact · ${count.toLocaleString('fr-FR')} board${count > 1 ? 's' : ''} possible${count > 1 ? 's' : ''}`
-          : `Simulation de ${count.toLocaleString('fr-FR')} mains · ± ${(error * 196).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} pt`}
-      </p>
     </Card>
   );
 }

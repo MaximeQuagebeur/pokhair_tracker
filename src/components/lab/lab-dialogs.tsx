@@ -3,11 +3,13 @@
 import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Copy } from 'lucide-react';
+import { GtoReferences } from '@/components/lab/gto-references';
 import { NumberField } from '@/components/lab/number-field';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { PopUpButton } from '@/components/ui/popover';
 import { SearchField } from '@/components/ui/search-field';
+import { Tabs } from '@/components/ui/tabs';
 import { toast } from '@/components/ui/toast';
 import { LAB_NAME_MAX_LENGTH } from '@/lib/annotations';
 import { db } from '@/lib/db';
@@ -120,8 +122,23 @@ export function TableDialog({ state, onChange, onClose }: { state: LabState; onC
   );
 }
 
-/** Loads one category (raise, call…) of a range of the Ranges module. */
-export function RangeLibraryDialog({ onPick, onClose }: { onPick: (weights: Weights, name: string) => void; onClose: () => void }) {
+const LIBRARY_TABS = [
+  { value: 'ranges', label: 'Mes ranges' },
+  { value: 'references', label: 'Références GTO' },
+] as const;
+type LibraryTab = (typeof LIBRARY_TABS)[number]['value'];
+
+/** Loads one category (raise, call…) of a range of the Ranges module. `withReferences` adds the GTO references in a second tab. */
+export function RangeLibraryDialog({
+  withReferences,
+  onPick,
+  onClose,
+}: {
+  withReferences?: boolean;
+  onPick: (weights: Weights, name: string) => void;
+  onClose: () => void;
+}) {
+  const [tab, setTab] = useState<LibraryTab>('ranges');
   const record = useLiveQuery(() => db.rangeLibraries.get('main').then((r) => r ?? null), []);
   const [query, setQuery] = useState('');
   const ranges = useMemo(() => {
@@ -140,8 +157,15 @@ export function RangeLibraryDialog({ onPick, onClose }: { onPick: (weights: Weig
   const shown = ranges.filter((range) => words.every((word) => `${range.path} ${range.name}`.toLowerCase().includes(word)));
 
   return (
-    <Dialog title="Charger une range" onClose={onClose} size="lg">
-      {ranges.length > 0 ? (
+    <Dialog title={withReferences ? 'Importer une range' : 'Charger une range'} onClose={onClose} size="lg">
+      {withReferences && (
+        <div className="mb-3 border-b">
+          <Tabs value={tab} options={LIBRARY_TABS} onChange={setTab} aria-label="Source de la range" />
+        </div>
+      )}
+      {tab === 'references' ? (
+        <GtoReferences />
+      ) : ranges.length > 0 ? (
         <div className="flex flex-col gap-3">
           <SearchField value={query} onChange={setQuery} placeholder="Nom ou dossier…" />
           <ul className="overflow-hidden rounded-md border">
@@ -307,6 +331,7 @@ export function ImportTextDialog({ onImport, onClose }: { onImport: (text: strin
 }
 
 const METHOD: [string, string][] = [
+  ['GTO simplifiée', 'Range proposée préflop d’après le spot de référence le plus proche ; rien n’est calculé en direct. Les références fournies sont des approximations arrondies au quart, pas des sorties de solver : vous pouvez importer les vôtres.'],
   ['Une range par action', 'Chaque action d’un adversaire porte la range avec laquelle il la joue. Le poids d’un combo est le produit de ses fréquences depuis le préflop jusqu’à la décision affichée.'],
   ['Équité', 'À partir du flop, toutes les cartes à venir sont énumérées contre chaque combo. Préflop, et pour les gros pots multiway, elle est simulée (marge affichée).'],
   ['EV d’un call', 'Équité × réalisation × (pot final − rake) − mise. Passer vaut 0. Bon ou mauvais au-delà de 2 points d’écart avec l’équité requise.'],

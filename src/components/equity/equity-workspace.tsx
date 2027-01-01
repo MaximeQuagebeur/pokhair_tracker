@@ -76,11 +76,12 @@ export function EquityWorkspace() {
   const cards = board.filter((card): card is number => card !== null);
   const holdings = players.map((p) => (p.mode === 'hand' ? 'main' : 'range'));
   const title = `${players.length === 2 ? `${holdings[0]} contre ${holdings[1]}` : `${players.length} joueurs`} · ${['préflop', '', '', 'flop', 'turn', 'river'][cards.length]}`;
+  /** Cards of the next street, on a flop or a turn. */
+  const showsImpact = !!result?.cards.length && (cards.length === 3 || cards.length === 4);
   const simulated = players.length > 2 || !cards.length;
 
   return (
-    // Wide windows: fills the window (the bottom padding of the page is given back).
-    <div className="flex flex-col gap-4 xl:-mb-5 xl:h-[calc(100dvh-2.5rem)] xl:min-h-[640px]">
+    <div className="flex flex-col gap-2.5">
       <PageHeader
         title="Ekouilab"
         subtitle="Équité d’une main ou d’une range, de 2 à 6 joueurs"
@@ -91,51 +92,42 @@ export function EquityWorkspace() {
           </Button>
         }
       />
-      <div className="grid min-h-0 flex-1 gap-2.5 md:grid-cols-[280px_minmax(0,1fr)] xl:grid-cols-[280px_minmax(0,1fr)_300px] xl:grid-rows-1">
-        <div className="flex min-h-0 min-w-0 flex-col gap-2.5">
-          <PlayerList
-            players={players}
-            board={board}
-            selected={player.id}
-            equities={result ? result.players.map((p) => p.equity) : null}
-            onSelect={select}
-            onUpdate={update}
-            onAdd={addPlayer}
-            onRemove={removePlayer}
-          />
-          <Card className="shrink-0 px-3 pb-3 pt-2.5">
-            <div className="mb-2 flex min-h-7 items-center justify-between gap-2">
-              <h2 className="text-callout font-semibold">Board</h2>
-              {cards.length > 0 ? (
-                <Button variant="ghost" size="sm" onClick={() => setBoard(emptyBoard())} className="-mr-2">
-                  Effacer
-                </Button>
-              ) : (
-                <span className="text-caption text-muted-foreground">vide = préflop</span>
-              )}
-            </div>
-            <div className="flex flex-wrap gap-3">
-              {BOARD_STREETS.map(({ label, from, to }) => (
-                <div key={label}>
-                  <p className="mb-1 text-caption text-muted-foreground">{label}</p>
-                  <CardSlots
-                    label={label}
-                    cards={board.slice(from, to)}
-                    used={takenCards(players, board)}
-                    onChange={(i, card) => setBoard(board.map((c, k) => (k === from + i ? card : c)))}
-                  />
-                </div>
-              ))}
-            </div>
-          </Card>
+      <EquityResults
+        title={title}
+        count={players.length}
+        result={result}
+        hint={hint}
+        onFix={missing && missing !== player.id ? () => select(missing) : undefined}
+        computing={computing}
+      >
+        {simulated && (
+          <PopUpButton label="Précision de la simulation" prefix="Précision" size="sm" align="end" value={precision} options={PRECISIONS} onChange={setPrecision} />
+        )}
+      </EquityResults>
+
+      {/* The square grid sets the height of the row, and its width follows the window so that everything fits in it. */}
+      <div className="grid gap-2.5 md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] xl:grid-cols-[minmax(260px,1fr)_clamp(400px,calc(100dvh-458px),720px)_minmax(260px,1fr)]">
+        <div className="min-w-0">
+          <div className="flex flex-col xl:h-0 xl:min-h-full">
+            <PlayerList
+              players={players}
+              board={board}
+              selected={player.id}
+              onSelect={select}
+              onUpdate={update}
+              onAdd={addPlayer}
+              onRemove={removePlayer}
+            />
+          </div>
         </div>
 
-        <div className="flex min-h-0 min-w-0 flex-col *:flex-1 lg:max-xl:h-[620px]">
+        <div className="min-w-0 max-md:order-last">
           <RangePanel
             key={player.id}
             title={`${player.mode === 'hand' ? 'Main' : 'Range'} · ${name}`}
             subtitle={player.mode === 'hand' ? 'Cartes exactes' : `${count(view.total)} combos${possible < view.total ? ` · ${count(possible)} possibles avec les cartes connues` : ''}`}
             view={view}
+            square
             brush={brush}
             onBrush={setBrush}
             showEquity={false}
@@ -164,27 +156,47 @@ export function EquityWorkspace() {
           />
         </div>
 
-        <div className="flex min-h-0 min-w-0 flex-col gap-2.5 md:max-xl:col-span-2">
-          <EquityResults
-            title={title}
-            result={result}
-            hint={hint}
-            onFix={missing && missing !== player.id ? () => select(missing) : undefined}
-            computing={computing}
-          />
-          {simulated && (
-            <div className="flex shrink-0 justify-end">
-              <PopUpButton label="Précision de la simulation" prefix="Précision" size="sm" align="end" value={precision} options={PRECISIONS} onChange={setPrecision} />
-            </div>
-          )}
-          {result && result.cards.length > 0 && (cards.length === 3 || cards.length === 4) && (
-            <CardImpact
-              street={cards.length === 3 ? 'turn' : 'river'}
-              result={result}
-              computing={computing}
-              onPick={(card) => setBoard(board.map((c, i) => (i === cards.length ? card : c)))}
-            />
-          )}
+        <div className="min-w-0 md:max-xl:col-span-2">
+          <div className="flex flex-col gap-2.5 xl:h-0 xl:min-h-full">
+            <Card className="shrink-0 px-3 pb-3 pt-2.5">
+              <div className="mb-2 flex min-h-7 items-center justify-between gap-2">
+                <h2 className="text-callout font-semibold">Board</h2>
+                {cards.length > 0 ? (
+                  <Button variant="ghost" size="sm" onClick={() => setBoard(emptyBoard())} className="-mr-2">
+                    Effacer
+                  </Button>
+                ) : (
+                  <span className="text-caption text-muted-foreground">Vide = préflop</span>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-3">
+                {BOARD_STREETS.map(({ label, from, to }) => (
+                  <div key={label}>
+                    <p className="mb-1 text-caption text-muted-foreground">{label}</p>
+                    <CardSlots
+                      label={label}
+                      cards={board.slice(from, to)}
+                      used={takenCards(players, board)}
+                      onChange={(i, card) => setBoard(board.map((c, k) => (k === from + i ? card : c)))}
+                    />
+                  </div>
+                ))}
+              </div>
+              {(players.length > 2 ? cards.length < 5 : cards.length < 3) && (
+                <p className="mt-2.5 text-caption text-muted-foreground">{players.length > 2
+                    ? 'L’effet des cartes à venir n’est calculé qu’à deux joueurs.'
+                    : 'Dès le flop, l’effet de chaque carte à venir sur votre équité s’affiche ici.'}</p>
+              )}
+            </Card>
+            {result && showsImpact && (
+              <CardImpact
+                street={cards.length === 3 ? 'turn' : 'river'}
+                result={result}
+                computing={computing}
+                onPick={(card) => setBoard(board.map((c, i) => (i === cards.length ? card : c)))}
+              />
+            )}
+          </div>
         </div>
       </div>
 

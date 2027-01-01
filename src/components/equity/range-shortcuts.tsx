@@ -41,7 +41,7 @@ export function RangeShortcuts({ onLoad, onAdd }: RangeShortcutsProps) {
   return (
     <>
       <Button ref={trigger} variant="tinted" size="sm" onClick={() => setOpen(!open)} aria-haspopup="dialog" aria-expanded={open}>
-        Range par position
+        Par position
         <ChevronDown className="opacity-60" />
       </Button>
       {open && (
@@ -71,7 +71,7 @@ export function RangeShortcuts({ onLoad, onAdd }: RangeShortcutsProps) {
       )}
       <span className="flex flex-wrap items-center gap-1 md:ml-auto">
         {FAMILIES.map(({ label, ids }) => (
-          <Button key={label} variant="ghost" size="sm" onClick={() => onAdd(ids)} title={`Ajouter : ${label.toLowerCase()}`} className="px-2">
+          <Button key={label} variant="ghost" size="sm" onClick={() => onAdd(ids)} title={`Ajouter : ${label.toLowerCase()}`} className="px-1.5">
             {label}
           </Button>
         ))}

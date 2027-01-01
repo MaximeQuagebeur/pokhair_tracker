@@ -9,6 +9,7 @@ import { EquityPanel } from '@/components/lab/equity-panel';
 import { DeleteLabDialog, MethodDialog, RangeLibraryDialog, RangeTextDialog, RenameLabDialog, TableDialog } from '@/components/lab/lab-dialogs';
 import { readRake, writeRake } from '@/components/lab/lab-prefs';
 import type { RangeView } from '@/components/lab/lab-view';
+import { GtoCard } from '@/components/lab/gto-card';
 import { LineStrip } from '@/components/lab/line-strip';
 import { RangePanel } from '@/components/lab/range-panel';
 import { Button } from '@/components/ui/button';
@@ -19,6 +20,10 @@ import { toast } from '@/components/ui/toast';
 import { useLabEquity } from '@/hooks/use-lab-equity';
 import { useReplayHand } from '@/hooks/use-replay-hand';
 import { db, deleteLab, saveLab } from '@/lib/db';
+import { builtinReferences } from '@/lib/gto/catalog';
+import { matchSimplifiedGtoSpot, type GtoContext } from '@/lib/gto/match';
+import { weightsOfClasses } from '@/lib/gto/ranges';
+import type { HandClassWeights } from '@/lib/gto/types';
 import { actionLabel, describeHolding, planEquity, readEquity, type LabReading } from '@/lib/lab/analysis';
 import { comboIndex, COMBOS, sumWeights, topRange, type Weights } from '@/lib/lab/engine';
 import { seatName } from '@/lib/lab/line';
@@ -53,6 +58,10 @@ const MERGE_MS = 1000;
 const handDate = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
 
 const NOTE_PLACEHOLDERS = ['le préflop', 'le flop', 'la turn', 'la river'];
+
+/** Only tournaments have antes: they tell the format of a lab without hand. */
+const FORMAT_OF = { cash: 'CASH', tournament: 'MTT', expresso: 'SPIN' } as const;
+const BOUNTY_RE = /\b(p?ko|bount(y|ies)|knock-?out)\b/i;
 
 type DialogName = 'table' | 'library' | 'text' | 'rename' | 'delete' | 'method';
 
@@ -219,6 +228,35 @@ export function LabWorkspace({ id, record }: { id: string; record: LabRecord | n
   const boardCards = useMemo(() => board.slice(0, BOARD_SIZES[street]) as number[], [board, street]);
 
   const setTarget = (weights: Weights | null, tag?: string) => edit(setRange(current.current, villain, target.street, target.ordinal, weights), tag);
+
+  // Range proposed for the displayed action, by the closest preflop reference.
+  const imported = useLiveQuery(() => db.gtoReferences.toArray(), []);
+  const catalog = useMemo(() => [...(imported ?? []), ...builtinReferences()], [imported]);
+  const gtoContext: GtoContext = useMemo(
+    () => ({ format: hand ? FORMAT_OF[hand.gameType] : dead > 0 ? 'MTT' : 'CASH', isPKO: !!hand && BOUNTY_RE.test(hand.table) }),
+    [hand, dead],
+  );
+  const matching = useMemo(
+    () => (editable && target.node ? matchSimplifiedGtoSpot(state, line, street, target.node.index, gtoContext, catalog) : null),
+    [editable, line, street, target.node, stacks, posts, dead, players, state.rake, gtoContext, catalog],
+  );
+  const spotKey = matching?.status === 'MATCHED' ? `${matching.ref.id}|${villain}|${target.ordinal}|${matching.branch.action}` : '';
+  const [pickedBranch, setPickedBranch] = useState<{ key: string; value: string } | null>(null);
+  const branch = matching?.status === 'MATCHED' ? (pickedBranch?.key === spotKey ? pickedBranch.value : matching.branch.action) : null;
+  const proposal = useMemo(() => {
+    if (matching?.status !== 'MATCHED') return null;
+    const shown = matching.ref.branches.filter((b) => branch === 'ALL' || b.action === branch);
+    return weightsOfClasses(...shown.map((b): HandClassWeights => b.weights));
+  }, [matching, branch]);
+  const stored = seats[villain].ranges[`${street}:${target.ordinal}`];
+  const untouched = target.opening ? !sumWeights(view.frequencies) : !stored;
+  const isApplied = !!proposal && !untouched && proposal.every((weight, combo) => weight === view.frequencies[combo]);
+  const [appliedSpots, setAppliedSpots] = useState<ReadonlySet<string>>(new Set());
+  const applyProposal = () => {
+    if (!proposal) return;
+    setTarget(proposal);
+    setAppliedSpots(new Set([...appliedSpots, spotKey]));
+  };
   const paintValue = (ids: number[]) => (ids.every((combo) => Math.abs(view.frequencies[combo] - brush / 100) < 1e-4) ? 0 : brush / 100);
   const paintCombos = (ids: number[], value: number, stroke: string) =>
     setTarget(paint(rangeOf(current.current, villain, target.street, target.ordinal), ids, value), `stroke:${stroke}`);
@@ -347,6 +385,7 @@ export function LabWorkspace({ id, record }: { id: string; record: LabRecord | n
           onOpenText={() => setDialog('text')}
           locked={!seatChosen ? 'Choisissez votre main puis votre position pour commencer.' : target.folded && !showsHero ? `${name(villain)} folde : il n’a plus de range.` : undefined}
           hand={seatChosen && showsHero ? handCards : undefined}
+          suggestion={untouched ? proposal : null}
           onOpening={openingOf(villain)}
         />
         <div className="flex min-h-0 min-w-0 flex-col gap-2.5">
@@ -359,6 +398,17 @@ export function LabWorkspace({ id, record }: { id: string; record: LabRecord | n
               realization={street < 3 ? state.realization[street] : null}
               onRealization={(percent) => edit({ ...state, realization: state.realization.map((v, i) => (i === street ? percent : v)) })}
             />
+            {matching && matching.status !== 'NOT_PREFLOP' && (
+              <GtoCard
+                matching={matching}
+                branch={branch}
+                onBranch={(value) => setPickedBranch({ key: spotKey, value })}
+                status={isApplied ? 'applied' : !untouched && appliedSpots.has(spotKey) ? 'modified' : 'proposed'}
+                keepsAll={untouched && !target.opening}
+                onApply={applyProposal}
+                onOpenLibrary={() => setDialog('library')}
+              />
+            )}
             {editable && (
               <CompositionPanel
                 view={view}
@@ -399,6 +449,7 @@ export function LabWorkspace({ id, record }: { id: string; record: LabRecord | n
       )}
       {dialog === 'library' && (
         <RangeLibraryDialog
+          withReferences
           onPick={(weights, label) => {
             setTarget(weights);
             closeDialog();

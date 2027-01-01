@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
-import { FileText, Grid3x3, Hash, RotateCcw } from 'lucide-react';
+import { FileText, Grid3x3, Hash, Paintbrush, RotateCcw } from 'lucide-react';
 import { MiniCard } from '@/components/hands/PlayingCard';
 import { RANGE_FILL, type RangeView } from '@/components/lab/lab-view';
 import { NumberField } from '@/components/lab/number-field';
@@ -9,14 +9,17 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Popover, PopUpButton } from '@/components/ui/popover';
 import { formatPercent } from '@/lib/lab/analysis';
-import { CELL_COMBOS, CELLS, COMBO_A, COMBO_B, COMBO_CELL, COMBOS, sumWeights } from '@/lib/lab/engine';
+import { CELL_COMBOS, CELLS, COMBO_A, COMBO_B, COMBO_CELL, COMBOS, sumWeights, type Weights } from '@/lib/lab/engine';
 import { cardToString, SUIT_SYMBOLS } from '@/lib/poker/cards';
 import { rangeLabel } from '@/lib/ranges/engine';
 import { cn } from '@/lib/utils';
 
+const SUGGESTION_FILL = 'rgb(var(--foreground) / 0.24)';
+
 /** Hero equity against a cell, by fifths: from what beats him to what he beats. */
 const EQUITY_COLORS = ['#a8372f', '#7d4541', '#4b5563', '#3c6f57', '#2f9460'];
 const BRUSHES = [100, 75, 50, 25, 10].map((value) => ({ value: String(value), label: `${value} %` }));
+const ICON_BRUSHES = BRUSHES.map((brush) => ({ ...brush, icon: <Paintbrush className="size-3.5 opacity-70" /> }));
 
 interface RangePanelProps {
   title: string;
@@ -41,8 +44,12 @@ interface RangePanelProps {
   hand?: string[];
   /** Replaces the explanation shown next to the hand. */
   handHint?: string;
+  /** Square cells sized on the width, instead of filling the height of the panel; the toolbar is tighter. */
+  square?: boolean;
   /** More ways to fill the range, under the toolbar. */
   shortcuts?: ReactNode;
+  /** Range proposed for the displayed action, shown in grey until one is set. */
+  suggestion?: Weights | null;
   /** Goes to the opening range, when no hand gets to the displayed action. */
   onOpening?: () => void;
   onOpenText: () => void;
@@ -77,8 +84,13 @@ export function RangePanel(props: RangePanelProps) {
       ) : (
         <div className={cn('flex flex-wrap items-center gap-1.5 border-b px-3 py-2', props.locked && 'opacity-40')} inert={!!props.locked}>
           {opening && (
-            <label className="flex min-w-[190px] items-center md:w-[calc(50%-0.375rem)] gap-2 text-caption text-muted-foreground">
-              <span className="max-xl:sr-only">Largeur</span>
+            <label
+              className={cn(
+                'flex items-center gap-2 text-caption text-muted-foreground',
+                props.square ? 'min-w-[130px] flex-1' : 'min-w-[190px] md:w-[calc(50%-0.375rem)]',
+              )}
+            >
+              <span className={props.square ? 'sr-only' : 'max-xl:sr-only'}>Largeur</span>
               <input
                 type="range"
                 min={0}
@@ -94,10 +106,10 @@ export function RangePanel(props: RangePanelProps) {
           )}
           <PopUpButton
             label="Fréquence du pinceau"
-            prefix="Pinceau"
+            prefix={props.square ? undefined : 'Pinceau'}
             size="sm"
             value={String(brush)}
-            options={BRUSHES}
+            options={props.square ? ICON_BRUSHES : BRUSHES}
             onChange={(v) => onBrush(Number(v))}
           />
           <span className="ml-auto flex items-center gap-1">
@@ -145,7 +157,9 @@ export function RangePanel(props: RangePanelProps) {
         )}
       </div>
       <p className="min-h-[26px] px-3 pb-2.5 text-caption text-muted-foreground">
-        {props.hand || props.locked ? null : showEquity ? (
+        {props.hand || props.locked ? null : props.suggestion ? (
+          'En gris : range proposée, pas comptée tant qu’elle n’est pas appliquée'
+        ) : showEquity ? (
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
             {['< 20 %', '20–40', '40–60', '60–80', '> 80 %'].map((label, i) => (
               <span key={label} className="flex items-center gap-1">
@@ -157,7 +171,7 @@ export function RangePanel(props: RangePanelProps) {
         ) : (
           <>
             Glissez pour peindre ou effacer
-            <span className="max-md:hidden"> · clic droit pour choisir les combos d’une main</span>
+            <span className="max-md:hidden"> · clic droit {props.square ? ': combos précis' : 'pour choisir les combos d’une main'}</span>
           </>
         )}
       </p>
@@ -184,13 +198,13 @@ function IconToggle({ label, pressed, onClick, children }: { label: string; pres
 interface CellView {
   style: CSSProperties;
   /** `dead`: no combo left, `out`: not in the range before this action, `cut`: removed by it. */
-  status: 'dead' | 'out' | 'cut' | 'empty' | 'filled';
+  status: 'dead' | 'out' | 'cut' | 'empty' | 'suggested' | 'filled';
   count: number;
   /** Suits left, when there are only one or two suited combos. */
   suits: string;
 }
 
-function describeCell(cell: number, { view, showEquity, hand }: Pick<RangePanelProps, 'view' | 'showEquity' | 'hand'>): CellView {
+function describeCell(cell: number, { view, showEquity, hand, suggestion }: Pick<RangePanelProps, 'view' | 'showEquity' | 'hand' | 'suggestion'>): CellView {
   const ids = CELL_COMBOS[cell];
   const live = ids.filter((id) => !view.known[COMBO_A[id]] && !view.known[COMBO_B[id]]);
   const kept = live.filter((id) => view.weights[id] > 0);
@@ -205,6 +219,11 @@ function describeCell(cell: number, { view, showEquity, hand }: Pick<RangePanelP
   if (hand) return { ...base, count: kept.length, style: kept.length ? { backgroundColor: 'rgb(var(--primary))', color: 'rgb(var(--primary-foreground))', textShadow: 'none' } : {}, status: kept.length ? 'filled' : 'out' };
   if (!live.length) return { ...base, style: {}, status: 'dead' };
   if (!reaching) return { ...base, style: {}, status: 'out' };
+  if (suggestion) {
+    const proposed = (live.reduce((sum, id) => sum + view.reaching[id] * suggestion[id], 0) / ids.length) * 100;
+    if (!proposed) return { ...base, style: {}, status: 'empty' };
+    return { ...base, style: { backgroundImage: `linear-gradient(to top, ${SUGGESTION_FILL} ${proposed}%, transparent ${proposed}%)` }, status: 'suggested' };
+  }
   if (!kept.length) return { ...base, style: {}, status: view.target.opening ? 'empty' : 'cut' };
 
   const stops: [color: string, share: number][] = [];
@@ -227,7 +246,7 @@ function describeCell(cell: number, { view, showEquity, hand }: Pick<RangePanelP
 }
 
 function Grid(props: RangePanelProps & { showCounts: boolean }) {
-  const { view, showEquity, hand, highlight, onPaint, paintValue, showCounts } = props;
+  const { view, showEquity, hand, suggestion, highlight, onPaint, paintValue, showCounts, square } = props;
   const root = useRef<HTMLDivElement>(null);
   const stroke = useRef<{ pointer: number; id: string; value: number; seen: Set<number> } | null>(null);
   const strokes = useRef(0);
@@ -237,8 +256,8 @@ function Grid(props: RangePanelProps & { showCounts: boolean }) {
   useEffect(() => setDetail(null), [view.target.street, view.target.ordinal]);
 
   const cells = useMemo(
-    () => Array.from({ length: CELLS }, (_, cell) => describeCell(cell, { view, showEquity, hand })),
-    [view, showEquity, hand],
+    () => Array.from({ length: CELLS }, (_, cell) => describeCell(cell, { view, showEquity, hand, suggestion })),
+    [view, showEquity, hand, suggestion],
   );
 
   /** Combos of a cell that can be changed. */
@@ -276,7 +295,7 @@ function Grid(props: RangePanelProps & { showCounts: boolean }) {
         onPointerUp={end}
         onPointerCancel={end}
         onLostPointerCapture={end}
-        className="grid touch-none select-none grid-cols-[repeat(13,minmax(0,1fr))] gap-[3px] lg:h-full lg:grid-rows-[repeat(13,minmax(0,1fr))]"
+        className={cn('grid touch-none select-none grid-cols-[repeat(13,minmax(0,1fr))] gap-[3px]', !square && 'lg:h-full lg:grid-rows-[repeat(13,minmax(0,1fr))]')}
       >
         {cells.map((cell, index) => {
           const label = rangeLabel(index);
@@ -309,8 +328,11 @@ function Grid(props: RangePanelProps & { showCounts: boolean }) {
               // The equity colors stay visible.
               style={lit && !showEquity ? { backgroundColor: highlight!.color } : cell.style}
               className={cn(
-                'relative flex aspect-square items-center justify-center overflow-hidden rounded-[5px] border border-transparent bg-background [background-origin:border-box] text-[9px] font-semibold text-tertiary transition-[border-color,opacity] hover:z-10 hover:border-foreground focus-visible:border-foreground focus-visible:outline-none sm:text-[10px] md:aspect-[5/4] lg:aspect-auto xl:text-[12px]',
+                'relative flex aspect-square items-center justify-center overflow-hidden rounded-[5px] border border-transparent bg-background [background-origin:border-box] text-[9px] font-semibold text-tertiary transition-[border-color,opacity] hover:z-10 hover:border-foreground focus-visible:border-foreground focus-visible:outline-none sm:text-[10px]',
+                square ? 'xl:text-[11px] 2xl:text-[12px]' : 'xl:text-[12px]',
+                !square && 'md:aspect-[5/4] lg:aspect-auto',
                 (cell.status === 'filled' || lit) && 'text-white [text-shadow:0_0_3px_rgb(0_0_0/0.75)]',
+                cell.status === 'suggested' && !lit && 'text-foreground',
                 cell.status === 'dead' && 'opacity-25',
                 cell.status === 'out' && 'opacity-40',
                 cell.status === 'cut' && 'bg-[repeating-linear-gradient(135deg,transparent_0_4px,var(--separator-strong)_4px_5px)]',

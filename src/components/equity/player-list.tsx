@@ -27,8 +27,6 @@ interface PlayerListProps {
   players: EquityPlayer[];
   board: CardSlot[];
   selected: string;
-  /** In the order of the players, once computed. */
-  equities: number[] | null;
   onSelect: (id: string) => void;
   onUpdate: (id: string, patch: Partial<Pick<EquityPlayer, 'mode' | 'hand'>>) => void;
   onAdd: () => void;
@@ -36,7 +34,7 @@ interface PlayerListProps {
 }
 
 /** Players of the spot; the selected one has his range in the grid. */
-export function PlayerList({ players, board, selected, equities, onSelect, onUpdate, onAdd, onRemove }: PlayerListProps) {
+export function PlayerList({ players, board, selected, onSelect, onUpdate, onAdd, onRemove }: PlayerListProps) {
   return (
     <Card className="flex min-h-0 flex-col">
       <div className="flex min-h-11 items-center justify-between gap-2 border-b px-3">
@@ -68,7 +66,6 @@ export function PlayerList({ players, board, selected, equities, onSelect, onUpd
               <div className="pointer-events-none relative flex items-center gap-2">
                 <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: PLAYER_COLORS[i] }} />
                 <span className="min-w-0 flex-1 truncate text-footnote font-semibold">{name}</span>
-                <span className="text-callout font-bold tabular-nums">{equities ? formatPercent(equities[i]) : '–'}</span>
                 {i > 0 && players.length > MIN_PLAYERS && (
                   <Button variant="ghost" size="icon-sm" onClick={() => onRemove(player.id)} aria-label={`Retirer ${name}`} title="Retirer ce joueur" className="pointer-events-auto -mr-1.5">
                     <X />
@@ -100,7 +97,7 @@ export function PlayerList({ players, board, selected, equities, onSelect, onUpd
                     />
                   </div>
                 ) : (
-                  <span className="min-w-0 truncate text-caption tabular-nums text-muted-foreground">{combos(player.range)}</span>
+                  <span className="min-w-0 text-caption tabular-nums text-muted-foreground">{combos(player.range)}</span>
                 )}
               </div>
             </li>

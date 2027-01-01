@@ -23,6 +23,7 @@ import { isBetclicHistory, parseBetclicFile } from './poker/betclic-parser';
 import { playerKey } from './poker/players';
 import { parseWinamaxFile } from './poker/winamax-parser';
 import type { HandRecord, HandText, Room, TournamentRecord } from './poker/types';
+import type { PreflopReferenceSpot } from './gto/types';
 import type { RangeLibraryRecord, RangeUiRecord } from './ranges/types';
 
 export interface FileRecord {
@@ -45,6 +46,8 @@ class PokhairDB extends Dexie {
   handTagLinks!: Table<HandTagLink, string>;
   handNotes!: Table<HandNote, string>;
   rangeLibraries!: Table<RangeLibraryRecord, string>;
+  /** Preflop references imported on this device. */
+  gtoReferences!: Table<PreflopReferenceSpot, string>;
   rangeUis!: Table<RangeUiRecord, string>;
   labs!: Table<LabRecord, string>;
 
@@ -155,6 +158,8 @@ class PokhairDB extends Dexie {
       .upgrade(async (tx) => {
         await tx.table('files').clear();
       });
+    // v20 adds the imported GTO references (user documents): no hand history re-parse is needed.
+    this.version(20).stores({ gtoReferences: 'id' });
   }
 }
 
