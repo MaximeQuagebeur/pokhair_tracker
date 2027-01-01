@@ -96,7 +96,7 @@ function LastHandsControl({ value, onChange }: { value: number; onChange: (n: nu
   );
 }
 
-function PeriodPicker({ inPanel }: { inPanel: boolean }) {
+function PeriodPicker({ inPanel, lastHands }: { inPanel: boolean; lastHands: boolean }) {
   const scope = useScopeStore((s) => s.scope);
   const setScope = useScopeStore((s) => s.setScope);
   const dates = choiceFilter({
@@ -118,10 +118,12 @@ function PeriodPicker({ inPanel }: { inPanel: boolean }) {
           <DateField label="Au" value={scope.to} min={scope.from || undefined} onChange={(to) => setScope({ to })} />
         </div>
       )}
-      <div className={cn('flex flex-col gap-2 pt-1', !inPanel && 'md:border-t md:px-3 md:pb-2 md:pt-3')}>
-        <span className="text-footnote font-semibold text-muted-foreground">Limiter aux dernières mains</span>
-        <LastHandsControl value={scope.lastN} onChange={(lastN) => setScope({ lastN })} />
-      </div>
+      {lastHands && (
+        <div className={cn('flex flex-col gap-2 pt-1', !inPanel && 'md:border-t md:px-3 md:pb-2 md:pt-3')}>
+          <span className="text-footnote font-semibold text-muted-foreground">Limiter aux dernières mains</span>
+          <LastHandsControl value={scope.lastN} onChange={(lastN) => setScope({ lastN })} />
+        </div>
+      )}
     </div>
   );
 }
@@ -129,9 +131,11 @@ function PeriodPicker({ inPanel }: { inPanel: boolean }) {
 /**
  * Period (with "last N hands"), game and limit: shared by the dashboard and the hand history.
  * `limits`: limits available for the selected game and room.
+ * `lastHands`: false leaves out "last N hands", even when set on another page.
  */
-export function useScopeFilters(limits: string[]) {
-  const scope = useScopeStore((s) => s.scope);
+export function useScopeFilters(limits: string[], lastHands = true) {
+  const saved = useScopeStore((s) => s.scope);
+  const scope = useMemo(() => (lastHands ? saved : { ...saved, lastN: 0 }), [saved, lastHands]);
   const setScope = useScopeStore((s) => s.setScope);
   const resetScope = useScopeStore((s) => s.resetScope);
   const limit = limits.includes(scope.limit) ? scope.limit : 'all';
@@ -145,8 +149,8 @@ export function useScopeFilters(limits: string[]) {
         icon: CalendarDays,
         active: scope.date !== 'all' || scope.lastN > 0,
         summary: periodSummary(scope),
-        onClear: () => setScope({ date: 'all', from: '', to: '', lastN: 0 }),
-        render: (inPanel) => <PeriodPicker inPanel={inPanel} />,
+        onClear: () => setScope({ date: 'all', from: '', to: '', ...(lastHands ? { lastN: 0 } : {}) }),
+        render: (inPanel) => <PeriodPicker inPanel={inPanel} lastHands={lastHands} />,
       },
       choiceFilter({
         id: 'game',
@@ -170,7 +174,7 @@ export function useScopeFilters(limits: string[]) {
         hidden: !limits.length,
       }),
     ],
-    [scope, setScope, limit, limits],
+    [scope, setScope, limit, limits, lastHands],
   );
 
   return { scope, limit, filters, resetScope };

@@ -1,13 +1,13 @@
 'use client';
 
-import { useDeferredValue, useMemo, useState, type ReactNode } from 'react';
+import { useDeferredValue, useMemo, useState, type MouseEvent, type ReactNode } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { BookUser, ChevronDown, ChevronUp, Layers, LoaderCircle, Settings, StickyNote, Tag, Tags, UserRoundSearch } from 'lucide-react';
+import { BookUser, ChevronDown, ChevronUp, Layers, LoaderCircle, Settings, StickyNote, Tag, Tags, UserRoundSearch, VenetianMask } from 'lucide-react';
 import { TagGlyph } from '@/components/filters/hand-filters';
 import { RoomSelect, ROOM_LABELS } from '@/components/layout/room-select';
+import { PlayerPanel } from '@/components/players/player-panel';
 import { TagManagerDialog } from '@/components/players/tag-dialogs';
-import { PlayerAvatar, TagPill } from '@/components/players/tag-pill';
+import { PlayerAvatar, PROFILE_LOOKS, PROFILE_ORDER, ProfileLabel, TagPill } from '@/components/players/tag-pill';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -20,9 +20,10 @@ import { SearchField } from '@/components/ui/search-field';
 import { usePlayerNotes, usePlayerTags } from '@/hooks/use-player-annotations';
 import { GAME_OPTIONS } from '@/lib/poker/filters';
 import type { SortDir } from '@/lib/poker/hand-search';
-import { classifyPlayer, PROFILE_TAGS } from '@/lib/poker/player-insights';
+import { evaluatePlayerProfile, type PlayerTag as PlayerProfile } from '@/lib/poker/player-tagging';
 import {
   aggregatePlayers,
+  parsePlayerKey,
   playerRows,
   searchPlayers,
   sortPlayers,
@@ -32,13 +33,22 @@ import {
 } from '@/lib/poker/players';
 import type { HandRecord } from '@/lib/poker/types';
 import { cn, formatNumber, toneClass } from '@/lib/utils';
-import { usePlayersStore } from '@/stores/usePlayersStore';
+import { usePlayersStore, type ProfileFilter } from '@/stores/usePlayersStore';
 import { useRoomStore } from '@/stores/useRoomStore';
 
 const PAGE_SIZE = 100;
 const dayFormat = new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', year: '2-digit' });
 
-export const playerHref = (key: string) => `/players/?id=${encodeURIComponent(key)}`;
+const panelHref = (key: string) => `/players/?player=${encodeURIComponent(key)}`;
+
+/** Opens, switches or closes the side panel: only the address changes, so the back button closes it. */
+function showPanel(key: string | null, open: boolean) {
+  const url = key ? panelHref(key) : '/players/';
+  // Going from one player to the next adds no step to the history.
+  if (key && !open) window.history.pushState(null, '', url);
+  else window.history.replaceState(null, '', url);
+}
+
 const pct = (r: Ratio) => formatNumber(r.pct, 0);
 const plural = (n: number, word: string) => `${n.toLocaleString('fr-FR')} ${word}${n > 1 ? 's' : ''}`;
 
@@ -51,7 +61,7 @@ const COLUMNS: { key: Exclude<PlayerSortKey, 'name'>; label: string; title: stri
   { key: 'af', label: 'AF', title: 'Aggression Factor : (mises + relances) / calls après le flop' },
   { key: 'wtsd', label: 'WTSD', title: 'Flops vus menés jusqu’à l’abattage (%)', className: 'max-lg:hidden' },
   { key: 'winrate', label: 'bb/100', title: 'Gains du joueur dans vos mains cash' },
-  { key: 'lastSeen', label: 'Dernière main', title: 'Date de la dernière main jouée ensemble', className: 'max-xl:hidden' },
+  { key: 'lastSeen', label: 'Dernière main', title: 'Date de la dernière main jouée ensemble', className: 'max-[1380px]:hidden' },
 ];
 const columnClass = (key: PlayerSortKey) => COLUMNS.find((c) => c.key === key)?.className;
 
@@ -67,16 +77,24 @@ const SORT_OPTIONS: { value: `${PlayerSortKey}-${SortDir}`; label: string }[] = 
   { value: 'winrate-asc', label: 'Plus gros perdants' },
 ];
 
-export function PlayerDirectory({ hands }: { hands: HandRecord[] | undefined }) {
-  const router = useRouter();
+/** `openKey`: player shown in the side panel. */
+export function PlayerDirectory({ hands, openKey }: { hands: HandRecord[] | undefined; openKey: string | null }) {
+  const shownPlayer = openKey ? parsePlayerKey(openKey) : null;
+  const openPlayer = (key: string) => showPanel(key, !!shownPlayer);
   const room = useRoomStore((s) => s.room);
-  const { search, game, tag, sortKey, sortDir, page, setSearch, setGame, setTag, sortBy, setSort, setPage } = usePlayersStore();
+  const { search, game, tag, profile: profileFilter, sortKey, sortDir, page, setSearch, setGame, setTag, setProfile, sortBy, setSort, setPage } = usePlayersStore();
   const { tags, byId: tagsById } = usePlayerTags();
   const notes = usePlayerNotes();
   const [managingTags, setManagingTags] = useState(false);
   const query = useDeferredValue(search);
 
   const rows = useMemo(() => playerRows(aggregatePlayers(hands ?? [], { room, game })), [hands, room, game]);
+  const profiles = useMemo(() => new Map(rows.map(({ summary }) => [summary.key, evaluatePlayerProfile(summary.profile)])), [rows]);
+  const profileCounts = useMemo(() => {
+    const counts = new Map<PlayerProfile, number>();
+    for (const { effectiveTag } of profiles.values()) counts.set(effectiveTag, (counts.get(effectiveTag) ?? 0) + 1);
+    return counts;
+  }, [profiles]);
   const sorted = useMemo(() => sortPlayers(rows, sortKey, sortDir), [rows, sortKey, sortDir]);
   const tagFilter = tag === 'all' || tag === 'none' || tagsById.has(tag) ? tag : 'all';
   const tagOf = (key: string) => {
@@ -84,14 +102,15 @@ export function PlayerDirectory({ hands }: { hands: HandRecord[] | undefined }) 
     return id ? tagsById.get(id) : undefined;
   };
   const filtered = useMemo(() => {
-    const found = searchPlayers(sorted, query);
+    const matching = searchPlayers(sorted, query);
+    const found = profileFilter === 'all' ? matching : matching.filter((r) => profiles.get(r.summary.key)?.effectiveTag === profileFilter);
     if (tagFilter === 'all') return found;
     return found.filter((r) => {
       const id = notes.get(r.summary.key)?.tagId;
       const current = id ? tagsById.get(id) : undefined;
       return tagFilter === 'none' ? !current : current?.id === tagFilter;
     });
-  }, [sorted, query, tagFilter, notes, tagsById]);
+  }, [sorted, query, profileFilter, profiles, tagFilter, notes, tagsById]);
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount - 1);
@@ -111,6 +130,24 @@ export function PlayerDirectory({ hands }: { hands: HandRecord[] | undefined }) 
       defaultValue: 'all',
       options: GAME_OPTIONS,
       onChange: setGame,
+      display: 'chips',
+    }),
+    choiceFilter<ProfileFilter>({
+      id: 'profile',
+      label: 'Profil',
+      icon: VenetianMask,
+      value: profileFilter,
+      defaultValue: 'all',
+      options: [
+        { value: 'all', label: 'Tous les profils' },
+        ...PROFILE_ORDER.map((id) => ({
+          value: id,
+          label: PROFILE_LOOKS[id].name,
+          icon: <span aria-hidden className="size-3 shrink-0 rounded-full" style={{ backgroundColor: PROFILE_LOOKS[id].color }} />,
+          detail: (profileCounts.get(id) ?? 0).toLocaleString('fr-FR'),
+        })),
+      ],
+      onChange: setProfile,
       display: 'chips',
     }),
     choiceFilter({
@@ -225,13 +262,13 @@ export function PlayerDirectory({ hands }: { hands: HandRecord[] | undefined }) 
         <List className="md:hidden">
           {visible.map(({ summary: s, stats }) => {
             const playerTag = tagOf(s.key);
-            const automaticTag = PROFILE_TAGS[classifyPlayer(s, stats).id];
+            const profile = profiles.get(s.key)!;
             return (
               <ListRow
                 key={s.key}
-                href={playerHref(s.key)}
+                onClick={() => openPlayer(s.key)}
                 chevron
-                leading={<PlayerAvatar name={s.name} tag={automaticTag} size="md" />}
+                leading={<PlayerAvatar name={s.name} profile={profile.effectiveTag} size="md" />}
                 title={
                   <span className="flex min-w-0 items-center gap-1.5">
                     <span className="truncate font-medium">{s.name}</span>
@@ -240,7 +277,7 @@ export function PlayerDirectory({ hands }: { hands: HandRecord[] | undefined }) 
                 }
                 subtitle={
                   <span className="flex min-w-0 items-center gap-1.5">
-                    <TagPill tag={automaticTag} />
+                    <ProfileLabel evaluation={profile} />
                     {playerTag && <TagPill tag={playerTag} />}
                     <span className="truncate">
                       {plural(s.hands, 'main')}
@@ -267,26 +304,33 @@ export function PlayerDirectory({ hands }: { hands: HandRecord[] | undefined }) 
               <tr className="border-b text-left label-caps [&_th]:font-semibold">
                 {header('name', 'Joueur', 'Pseudo', 'left')}
                 {room === 'all' && <th className="px-3 py-2.5 font-semibold">Room</th>}
-                <th className="px-3 py-2.5 font-semibold">Tag</th>
+                <th className="px-3 py-2.5 font-semibold" title="Profil automatique, déduit de ses statistiques">Profil</th>
+                <th className="px-3 py-2.5 font-semibold" title="Votre tag">Tag</th>
                 {COLUMNS.map((c) => header(c.key, c.label, c.title))}
               </tr>
             </thead>
             <tbody>
               {visible.map(({ summary: s, stats }: PlayerRow) => {
                 const playerTag = tagOf(s.key);
-                const automaticTag = PROFILE_TAGS[classifyPlayer(s, stats).id];
+                const profile = profiles.get(s.key)!;
                 return (
                   <tr
                     key={s.key}
-                    onClick={() => router.push(playerHref(s.key))}
-                    className="cursor-default border-b transition-colors last:border-0 hover:bg-fill-quaternary"
+                    data-player-row
+                    onClick={() => openPlayer(s.key)}
+                    className={cn('cursor-pointer border-b transition-colors last:border-0', s.key === openKey ? 'bg-primary/10' : 'hover:bg-fill-quaternary')}
                   >
                     <td className="py-2 pl-5 pr-3">
                       <div className="flex min-w-0 items-center gap-2.5">
-                        <PlayerAvatar name={s.name} tag={automaticTag} />
+                        <PlayerAvatar name={s.name} profile={profile.effectiveTag} />
                         <Link
-                          href={playerHref(s.key)}
-                          onClick={(e) => e.stopPropagation()}
+                          href={panelHref(s.key)}
+                          onClick={(e: MouseEvent) => {
+                            e.stopPropagation();
+                            if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+                            e.preventDefault();
+                            openPlayer(s.key);
+                          }}
                           className="max-w-[220px] truncate font-medium hover:text-primary"
                         >
                           {s.name}
@@ -296,11 +340,9 @@ export function PlayerDirectory({ hands }: { hands: HandRecord[] | undefined }) 
                     </td>
                     {room === 'all' && <td className="px-3 py-2 text-muted-foreground">{ROOM_LABELS[s.room]}</td>}
                     <td className="px-3 py-2">
-                      <div className="flex min-w-max items-center gap-1.5">
-                        <TagPill tag={automaticTag} />
-                        {playerTag && <TagPill tag={playerTag} />}
-                      </div>
+                      <ProfileLabel evaluation={profile} />
                     </td>
+                    <td className="px-3 py-2">{playerTag ? <TagPill tag={playerTag} /> : <span className="text-tertiary">—</span>}</td>
                     <td className="px-3 py-2 text-right tabular-nums">{s.hands.toLocaleString('fr-FR')}</td>
                     <td className="px-3 py-2 text-right tabular-nums">{pct(stats.vpip)}</td>
                     <td className="px-3 py-2 text-right tabular-nums">{pct(stats.pfr)}</td>
@@ -310,7 +352,7 @@ export function PlayerDirectory({ hands }: { hands: HandRecord[] | undefined }) 
                     <td className={cn('px-3 py-2 text-right font-medium tabular-nums', toneClass(stats.winrate))}>
                       {formatNumber(stats.winrate, 1)}
                     </td>
-                    <td className="whitespace-nowrap py-2 pl-3 pr-5 text-right tabular-nums text-muted-foreground max-xl:hidden">
+                    <td className="whitespace-nowrap py-2 pl-3 pr-5 text-right tabular-nums text-muted-foreground max-[1380px]:hidden">
                       {dayFormat.format(s.lastSeen)}
                     </td>
                   </tr>
@@ -325,7 +367,13 @@ export function PlayerDirectory({ hands }: { hands: HandRecord[] | undefined }) 
   }
 
   return (
-    <div className="flex flex-col gap-5 max-md:gap-4">
+    <div
+      className={cn(
+        'flex flex-col gap-5 transition-[filter,opacity] duration-300 max-md:gap-4',
+        // Steps back behind the panel.
+        shownPlayer && 'md:opacity-60 md:blur-[0.8px]',
+      )}
+    >
       <PageHeader
         title="Répertoire"
         subtitle={
@@ -357,6 +405,7 @@ export function PlayerDirectory({ hands }: { hands: HandRecord[] | undefined }) 
             onReset={() => {
               setGame('all');
               setTag('all');
+              setProfile('all');
             }}
             className="md:flex-1"
           />
@@ -364,6 +413,9 @@ export function PlayerDirectory({ hands }: { hands: HandRecord[] | undefined }) 
       )}
 
       {content}
+      {shownPlayer && hands && (
+        <PlayerPanel room={shownPlayer.room} name={shownPlayer.name} hands={hands} rows={rows} onClose={() => showPanel(null, true)} />
+      )}
       {managingTags && <TagManagerDialog onClose={() => setManagingTags(false)} />}
     </div>
   );

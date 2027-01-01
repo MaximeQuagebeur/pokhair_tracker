@@ -8,6 +8,7 @@ import { PreflopActions, PreflopActionsHeader } from '@/components/hands/preflop
 import { useHandTagging } from '@/hooks/use-hand-tags';
 import type { HandTag } from '@/lib/annotations';
 import { netBB, potBB, type SortDir, type SortKey } from '@/lib/poker/hand-search';
+import { shownVillain } from '@/lib/poker/players';
 import type { HandOpponent, HandRecord } from '@/lib/poker/types';
 import { cn, formatNumber, formatStake, signed, toneClass } from '@/lib/utils';
 
@@ -27,10 +28,16 @@ interface HandTableProps {
   hands: HandRecord[];
   selectedId: string | null;
   onSelect: (id: string) => void;
-  /** Adds the position and shown cards of this opponent (player directory). */
+  /** Shows the position and cards of this opponent instead of those of the first villain shown (player filter). */
   opponentOf?: (hand: HandRecord) => HandOpponent | undefined;
   /** Makes the date and result headers sortable. */
   sort?: HandSort;
+  /** Menu of each row, at the end of the tags (desktop). */
+  actions?: (hand: HandRecord) => ReactNode;
+  /** Leaves out what the hands won or lost. */
+  hideResults?: boolean;
+  /** Keeps the headers in view: the parent scrolls instead of the table (desktop). */
+  stickyHeader?: boolean;
 }
 
 interface TaggedProps extends HandTableProps {
@@ -50,11 +57,11 @@ export function HandTable(props: HandTableProps) {
   );
 }
 
-function Cards({ cards }: { cards: readonly string[] | null | undefined }) {
+function Cards({ cards, large }: { cards: readonly string[] | null | undefined; large?: boolean }) {
   return cards?.length ? (
     <span className="flex gap-[3px]">
       {cards.map((c) => (
-        <MiniCard key={c} card={c} />
+        <MiniCard key={c} card={c} large={large} />
       ))}
     </span>
   ) : (
@@ -139,30 +146,30 @@ function SortHeader({ label, sortKey, sort, align = 'left' }: { label: ReactNode
   );
 }
 
-function DesktopHandTable({ hands, selectedId, onSelect, opponentOf, tagsOf, onTag, sort }: TaggedProps & { onTag: (handId: string) => void }) {
+function DesktopHandTable({ hands, selectedId, onSelect, opponentOf, tagsOf, onTag, sort, actions, hideResults, stickyHeader }: TaggedProps & { onTag: (handId: string) => void }) {
   const th = 'whitespace-nowrap px-2.5 py-2';
   // Secondary columns leave narrow windows first (the opponent column of the player directory needs room too).
   const preflopCol = 'max-xl:hidden';
-  const showdownCol = 'max-xl:hidden';
-  const flopCol = opponentOf ? 'max-xl:hidden' : undefined;
+  const potCol = 'max-[1080px]:hidden';
   return (
-    <div className="overflow-x-auto max-md:hidden">
+    <div className={cn('max-md:hidden', !stickyHeader && 'overflow-x-auto')}>
       <table className="w-full text-footnote">
-        <thead>
+        <thead className={cn(stickyHeader && 'sticky top-0 z-10 bg-card shadow-[inset_0_-1px_0_var(--separator)]')}>
           <tr className="border-b text-left label-caps [&_th]:font-semibold">
             <th className={cn(th, 'pl-5')} aria-sort={sort?.key === 'date' ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
               <SortHeader label="Date" sortKey="date" sort={sort} />
             </th>
-            <th className={th}>Table</th>
+            <th className={th}>Limite</th>
             <th className={th}>Cartes</th>
-            <th className={cn(th, flopCol)}>Flop</th>
+            <th className={th}>Board</th>
             <th className={th}>Pos.</th>
-            {opponentOf && <th className={th}>Adversaire</th>}
+            <th className={th} title={opponentOf ? undefined : 'Cartes montrées à l’abattage (le premier joueur après vous s’il y en a plusieurs)'}>
+              Villain
+            </th>
             <th className={cn(th, preflopCol)}>
               <PreflopActionsHeader />
             </th>
-            <th className={cn(th, showdownCol)}>Abattage</th>
-            <th className={cn(th, 'text-right')}>Pot</th>
+            <th className={cn(th, 'text-right', potCol)}>Pot</th>
             <th
               className={cn(th, 'text-right')}
               aria-sort={sort && sort.key !== 'date' ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}
@@ -176,15 +183,16 @@ function DesktopHandTable({ hands, selectedId, onSelect, opponentOf, tagsOf, onT
           {hands.map((h) => {
             const isCash = h.gameType === 'cash';
             const bb = netBB(h);
-            const opponent = opponentOf?.(h);
+            const villain = opponentOf ? opponentOf(h) : shownVillain(h);
             const tags = tagsOf(h.id);
             const selected = selectedId === h.id;
             return (
               <tr
                 key={h.id}
+                data-hand={h.id}
                 onClick={() => onSelect(h.id)}
                 className={cn(
-                  'group/row cursor-default border-b transition-colors last:border-0',
+                  'group/row cursor-pointer border-b transition-colors last:border-0',
                   selected ? 'bg-primary/10' : 'hover:bg-fill-quaternary',
                 )}
               >
@@ -192,64 +200,67 @@ function DesktopHandTable({ hands, selectedId, onSelect, opponentOf, tagsOf, onT
                   {dayFormat.format(h.timestamp)}
                   <div className="text-caption text-muted-foreground">{timeFormat.format(h.timestamp)}</div>
                 </td>
-                <td className="px-2.5 py-2">
-                  <div className="max-w-[160px] truncate font-medium">{h.table}</div>
-                  <div className="text-caption text-muted-foreground">{h.limit}</div>
+                <td className="whitespace-nowrap px-2.5 py-2 font-medium" title={h.table}>
+                  {h.limit}
                 </td>
                 <td className="px-2.5 py-2">
-                  <Cards cards={h.heroCards} />
+                  <Cards cards={h.heroCards} large />
                 </td>
-                <td className={cn('px-2.5 py-2', flopCol)}>
-                  <Cards cards={flopOf(h)} />
+                <td className="px-2.5 py-2">
+                  <Cards cards={h.board} large />
                 </td>
                 <td className="px-2.5 py-2 font-semibold">{h.heroPosition ?? '—'}</td>
-                {opponentOf && (
-                  <td className="px-2.5 py-2">
-                    <div className="flex items-center gap-2">
-                      <span className="w-8 font-semibold">{opponent?.position ?? '—'}</span>
-                      <Cards cards={opponent?.cards} />
-                    </div>
-                  </td>
-                )}
+                <td className="px-2.5 py-2" title={villain && !hideResults ? [villain.name, villain.position].filter(Boolean).join(' · ') : undefined}>
+                  <div className="flex items-center gap-2">
+                    {opponentOf && <span className="w-8 font-semibold">{villain?.position ?? '—'}</span>}
+                    <Cards cards={hideResults ? null : villain?.cards} large />
+                  </div>
+                </td>
                 <td className={cn('px-2.5 py-2 font-mono text-footnote', preflopCol)}>
                   <PreflopActions actions={h.preflopActions} />
                 </td>
-                <td className={cn('px-2.5 py-2', showdownCol)}>
-                  {h.showdown ? (
-                    <span className={cn('font-medium', h.wonAtShowdown ? 'text-positive' : 'text-negative')}>
-                      {h.wonAtShowdown ? 'Gagné' : 'Perdu'}
-                    </span>
-                  ) : (
-                    <span className="text-tertiary">—</span>
-                  )}
-                </td>
-                <td className="whitespace-nowrap px-2.5 py-2 text-right tabular-nums">
+                <td className={cn('whitespace-nowrap px-2.5 py-2 text-right tabular-nums', potCol)}>
                   {formatStake(h.pot, isCash)}
                   <div className="text-caption text-muted-foreground">{formatNumber(potBB(h), 1, ' bb')}</div>
                 </td>
-                <td className={cn('whitespace-nowrap px-2.5 py-2 text-right font-semibold tabular-nums', toneClass(h.net))}>
-                  {signed(formatStake(h.net, isCash), h.net)}
-                  <div className="text-caption font-normal opacity-80">{signed(formatNumber(bb, 1, ' bb'), bb)}</div>
+                <td className={cn('whitespace-nowrap px-2.5 py-2 text-right font-semibold tabular-nums', !hideResults && toneClass(h.net))}>
+                  {hideResults ? (
+                    <span className="text-tertiary">—</span>
+                  ) : (
+                    <>
+                      {signed(formatStake(h.net, isCash), h.net)}
+                      <div className="text-caption font-normal opacity-80">{signed(formatNumber(bb, 1, ' bb'), bb)}</div>
+                    </>
+                  )}
                 </td>
-                <td className="py-2 pl-2.5 pr-5">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onTag(h.id);
-                    }}
-                    title={tags.length ? 'Modifier les tags' : 'Taguer cette main'}
-                    aria-label={tags.length ? 'Modifier les tags de la main' : 'Taguer la main'}
-                    className="flex min-h-7 items-center rounded-full focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/40"
-                  >
-                    {tags.length ? (
-                      <HandTagPills tags={tags} />
+                <td className={cn('py-2 pl-2.5', actions ? 'pr-3' : 'pr-5')}>
+                  <div className="flex items-center justify-between gap-2">
+                    {/* The menu of the row also tags: no need for a second button on untagged hands. */}
+                    {tags.length || !actions ? (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onTag(h.id);
+                        }}
+                        title={tags.length ? 'Modifier les tags' : 'Taguer cette main'}
+                        aria-label={tags.length ? 'Modifier les tags de la main' : 'Taguer la main'}
+                        className="flex min-h-7 items-center rounded-full focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/40"
+                      >
+                        {tags.length ? (
+                          <HandTagPills tags={tags} />
+                        ) : (
+                          <span className="flex size-7 items-center justify-center rounded-full text-tertiary opacity-0 transition hover:bg-fill-tertiary hover:text-foreground group-focus-within/row:opacity-100 group-hover/row:opacity-100">
+                            <Tag className="size-4" />
+                          </span>
+                        )}
+                      </button>
                     ) : (
-                      <span className="flex size-7 items-center justify-center rounded-full text-tertiary opacity-0 transition hover:bg-fill-tertiary hover:text-foreground group-focus-within/row:opacity-100 group-hover/row:opacity-100">
-                        <Tag className="size-4" />
-                      </span>
+                      <span />
                     )}
-                  </button>
+                    {/* A click in the menu (even in its portal) does not open the hand. */}
+                    {actions && <span onClick={(e) => e.stopPropagation()}>{actions(h)}</span>}
+                  </div>
                 </td>
               </tr>
             );

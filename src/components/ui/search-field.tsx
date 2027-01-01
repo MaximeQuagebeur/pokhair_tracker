@@ -8,15 +8,18 @@ interface SearchFieldProps {
   onChange: (value: string) => void;
   placeholder: string;
   className?: string;
+  autoFocus?: boolean;
 }
 
 /** Search field: magnifier, live results while typing, clear button. */
-export function SearchField({ value, onChange, placeholder, className }: SearchFieldProps) {
+export function SearchField({ value, onChange, placeholder, className, autoFocus }: SearchFieldProps) {
   return (
     <div className={cn('relative', className)}>
       <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground max-md:left-3" />
       <input
         type="search"
+        data-autofocus={autoFocus || undefined}
+        autoFocus={autoFocus}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => e.key === 'Escape' && value && (e.stopPropagation(), onChange(''))}

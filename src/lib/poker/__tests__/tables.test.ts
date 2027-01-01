@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildSessions, positionRows, stakeLabel, stakeRows, totalRow } from '../tables';
+import { buildSessions, positionRows, sessionRecords, stakeLabel, stakeRows, totalRow } from '../tables';
 import type { HandRecord } from '../types';
 
 const MIN = 60_000;
@@ -83,6 +83,39 @@ describe('buildSessions', () => {
     expect(total).toMatchObject({ start: 0, end: 60 * MIN, durationMs: 10 * MIN });
     expect(total?.stats.hands).toBe(3);
     expect(total?.bbPerHour).toBeCloseTo(12, 6);
+  });
+});
+
+describe('sessions by period', () => {
+  const at = (month: number, day: number, hour: number, patch: Partial<HandRecord> = {}) => {
+    const timestamp = new Date(2026, month, day, hour).getTime();
+    return hand({ id: String(timestamp), timestamp, ...patch });
+  };
+  const hands = [
+    at(10, 30, 22, { net: 1 }),
+    at(11, 3, 10, { net: 2, table: 'A' }),
+    at(11, 3, 20, { net: -1, table: 'B' }),
+    // Started on the 3rd, over on the 4th.
+    hand({ id: 'z', timestamp: new Date(2026, 11, 3, 23, 50).getTime(), net: 3 }),
+    hand({ id: 'zz', timestamp: new Date(2026, 11, 4, 0, 10).getTime(), net: 3 }),
+  ];
+
+  it('files each session under the period it started in', () => {
+    const by = (grouping: 'day' | 'month' | 'year') => buildSessions(hands, 30, grouping).rows.map((r) => [r.key, r.sessions, r.stats.net]);
+    expect(by('day')).toEqual([['2026-11-30', 1, 1], ['2026-12-3', 3, 7]]);
+    expect(by('month')).toEqual([['2026-11', 1, 1], ['2026-12', 3, 7]]);
+    expect(by('year')).toEqual([['2026', 4, 8]]);
+  });
+
+  it('adds up the time played, not the time in between', () => {
+    const [, day] = buildSessions(hands, 30, 'day').rows;
+    expect(day).toMatchObject({ durationMs: 20 * MIN, tables: 3, handsPerHour: 12, netPerHour: 21 });
+  });
+
+  it('finds the best session and the longest winning run', () => {
+    const { best, winStreak } = sessionRecords(buildSessions(hands, 30).rows);
+    expect([best?.stats.net, winStreak]).toEqual([6, 2]);
+    expect(sessionRecords(buildSessions([at(1, 1, 1, { net: -1 })]).rows)).toEqual({ best: null, winStreak: 0 });
   });
 });
 

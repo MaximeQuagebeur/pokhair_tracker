@@ -34,7 +34,7 @@ function deny(request: Request): Response | null {
 }
 
 /**
- * GET /api/cloud?kind=hands|tournaments|notes|tags|handTags|handTagLinks|handNotes|rangeLibraries&stamp=<n>&id=<id> → change feed page
+ * GET /api/cloud?kind=hands|tournaments|notes|tags|handTags|handTagLinks|handNotes|rangeLibraries|labs&stamp=<n>&id=<id> → change feed page
  * GET /api/cloud?kind=text&id=<handId>                                → raw hand history (replayer)
  * GET /api/cloud?kind=texts&ids=<id>,<id>…                            → raw hand histories (copy, max 200)
  */

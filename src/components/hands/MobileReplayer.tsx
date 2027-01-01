@@ -6,6 +6,7 @@ import { ChevronLeft, ChevronRight, Info, Pause, Play, SkipBack, SkipForward, Vo
 import { HandTagsControl } from '@/components/hands/hand-tags';
 import { MiniCard, PlayingCard } from '@/components/hands/PlayingCard';
 import { Chips, playStepSound, PotBox, Seat, stepStyle, STREETS } from '@/components/hands/PokerTableReplayer';
+import { HandLabMenu } from '@/components/lab/send-to-lab';
 import { fetchHandText, isCloudWeb } from '@/lib/cloud/client';
 import { db } from '@/lib/db';
 import { buildReplay, formatReplayAmount, heroPotOdds, type ReplayerHand, type ReplayUnit } from '@/lib/poker/actionEngine';
@@ -95,6 +96,7 @@ export function MobileReplayer({ hand, counter, onPrevHand, onNextHand }: Mobile
         >
           {unit === 'bb' ? 'BB' : isCash ? '€' : 'Jetons'}
         </button>
+        <HandLabMenu hand={hand} />
         <HandTagsControl handId={hand.id} compact />
         <IconButton label="Main suivante" onClick={onNextHand} disabled={!onNextHand}>
           <SkipForward className="size-5" />

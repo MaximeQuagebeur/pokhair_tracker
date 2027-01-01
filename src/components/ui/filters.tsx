@@ -34,8 +34,8 @@ export interface CustomFilter {
   /** Chip text while active. */
   summary: string;
   onClear: () => void;
-  /** Body of the chip popover (`inPanel` false) and of its section in the filter panels. */
-  render: (inPanel: boolean) => ReactNode;
+  /** Body of the chip popover (`inPanel` false, closed by `close`) and of its section in the filter panels. */
+  render: (inPanel: boolean, close?: () => void) => ReactNode;
   popoverClassName?: string;
   hidden?: boolean;
 }
@@ -146,7 +146,7 @@ function FilterChip({ def }: { def: FilterDef }) {
               }}
             />
           ) : (
-            def.render(false)
+            def.render(false, close)
           )}
         </Popover>
       )}
@@ -318,7 +318,7 @@ function FilterField({ def }: { def: FilterDef }) {
               }}
             />
           ) : (
-            def.render(false)
+            def.render(false, close)
           )}
         </Popover>
       )}

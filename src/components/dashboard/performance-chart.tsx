@@ -1,43 +1,49 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
+import { Check } from 'lucide-react';
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Card } from '@/components/ui/card';
 import { FloatingTip } from '@/components/ui/tooltip';
 import { useIsMobile } from '@/hooks/use-is-mobile';
 import type { CurveExtremes, CurvePoint, Unit } from '@/lib/poker/stats';
-import { cn, formatAmount, toneClass } from '@/lib/utils';
+import { cn, formatAmount } from '@/lib/utils';
 
 const SERIES = [
   {
     key: 'net',
-    label: 'Net Won',
+    label: 'Net',
     color: 'rgb(var(--chart-net))',
     info: 'Gains réels cumulés, rake déduit : ce que vous avez réellement gagné ou perdu.',
   },
   {
     key: 'ev',
-    label: 'All-In EV',
+    label: 'Net EV',
     color: 'rgb(var(--chart-ev))',
-    info: 'Gains attendus : lors d\'un all-in avant la river, le résultat réel est remplacé par votre équité dans le pot. L\'écart avec Net Won mesure votre chance (variance).',
+    info: 'Gains attendus : lors d\'un all-in avant la river, le résultat réel est remplacé par votre équité dans le pot. L\'écart avec le net mesure votre chance (variance).',
   },
   {
     key: 'showdown',
-    label: 'Showdown',
+    label: 'Net showdown',
     color: 'rgb(var(--chart-showdown))',
     info: 'Gains cumulés des mains allées jusqu\'à l\'abattage (cartes retournées). Reflète la force de vos mains et de vos value bets.',
   },
   {
     key: 'nonShowdown',
-    label: 'Non-Showdown',
+    label: 'Net hors showdown',
     color: 'rgb(var(--chart-non-showdown))',
     info: 'Gains cumulés des mains terminées sans abattage (un joueur a tout remporté car les autres se sont couchés). Reflète votre agressivité : vols, bluffs et blindes perdues.',
+  },
+  {
+    key: 'rake',
+    label: 'Rake payé',
+    color: 'rgb(var(--muted-foreground))',
+    info: 'Rake prélevé sur les pots que vous avez remportés, cumulé comme une perte. Il est déjà déduit des autres courbes.',
   },
 ] as const;
 
 const TOURNAMENT_NET_INFO = 'Bénéfice cumulé tournoi par tournoi : gains encaissés moins buy-in payé.';
 
-type SeriesKey = (typeof SERIES)[number]['key'];
+export type SeriesKey = (typeof SERIES)[number]['key'];
 
 const DAY_MS = 86_400_000;
 const dayFormat = new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', year: '2-digit' });
@@ -47,8 +53,8 @@ const AXIS_TICK = { fill: 'rgb(var(--muted-foreground))' };
 
 interface PerformanceChartProps {
   data: CurvePoint[];
-  /** Min / max of each curve over the full selection (the chart data is downsampled). */
-  extremes?: CurveExtremes | null;
+  /** Series switched off in the legend. */
+  hidden: ReadonlySet<SeriesKey>;
   unit: Unit;
   xAxis: 'hand' | 'tournament';
   /** Label the X axis with the date of each hand / tournament instead of its number. */
@@ -58,24 +64,25 @@ interface PerformanceChartProps {
   onHandClick?: (point: CurvePoint) => void;
   /** Hand number marked by a vertical line (the point picked on a phone). */
   selectedX?: number;
-  /** View options (axis, unit) shown in the header. */
-  controls?: ReactNode;
+  /** Draws every point as it is, instead of a smoothed trend. */
+  precise?: boolean;
+  /** Height of the plot. */
+  className?: string;
 }
 
 export function PerformanceChart({
   data,
-  extremes,
+  hidden,
   unit,
   xAxis,
   showDates: byDate = false,
   series,
   onHandClick,
   selectedX,
-  controls,
+  precise = false,
+  className,
 }: PerformanceChartProps) {
-  const [hidden, setHidden] = useState<Set<SeriesKey>>(new Set());
   const mobile = useIsMobile();
-  const last = data[data.length - 1];
   const visibleSeries = SERIES.filter((s) => !series || series.includes(s.key));
   const xLabel = xAxis === 'hand' ? 'Main' : 'Tournoi';
   const clickable = !!onHandClick && xAxis === 'hand';
@@ -94,72 +101,10 @@ export function PerformanceChart({
   const formatTick = (v: number) =>
     byDate ? (shortRange ? hourFormat : dayFormat).format(timeAt(v)) : v.toLocaleString('fr-FR');
 
-  const toggle = (key: SeriesKey) =>
-    setHidden((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-
   return (
-    <Card className="overflow-hidden">
-      <div className="flex flex-wrap items-start justify-between gap-3 p-5 pb-3 max-md:p-4 max-md:pb-2">
-        <div className="min-w-0">
-          <h2 className="text-headline">Performance</h2>
-          <p className="mt-0.5 text-footnote text-muted-foreground">
-            Gains cumulés par {xAxis === 'hand' ? 'main jouée' : 'tournoi joué'}
-            {clickable && (
-              <>
-                <span className="max-md:hidden"> · cliquez sur la courbe pour rejouer une main</span>
-                <span className="md:hidden"> · touchez un point pour rejouer la main</span>
-              </>
-            )}
-          </p>
-        </div>
-        {controls && <div className="flex flex-wrap items-center gap-2">{controls}</div>}
-      </div>
-
-      <div className="grid grid-cols-2 gap-2 px-5 max-md:px-4 md:flex md:flex-wrap">
-        {visibleSeries.map((s) => {
-          const off = hidden.has(s.key);
-          const value = last?.[s.key];
-          return (
-            <FloatingTip
-              key={s.key}
-              content={xAxis === 'tournament' && s.key === 'net' ? TOURNAMENT_NET_INFO : s.info}
-              className="min-w-0 max-md:w-full"
-            >
-              <button
-                type="button"
-                aria-pressed={!off}
-                onClick={() => toggle(s.key)}
-                title={off ? `Afficher ${s.label}` : `Masquer ${s.label}`}
-                className={cn(
-                  'flex w-full min-w-0 flex-col gap-0.5 rounded-xl bg-fill-quaternary px-3 py-2 text-left transition-[opacity,background-color] hover:bg-fill-tertiary focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/40 md:min-w-[11.5rem]',
-                  off && 'opacity-40',
-                )}
-              >
-                <span className="flex items-center gap-2 text-footnote">
-                  <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: s.color }} />
-                  <span className="truncate font-medium">{s.label}</span>
-                  {value !== undefined && (
-                    <span className={cn('ml-auto shrink-0 font-medium tabular-nums', toneClass(value))}>{formatAmount(value, unit)}</span>
-                  )}
-                </span>
-                {extremes && (
-                  <span className="flex justify-between gap-3 text-caption-2 tabular-nums text-muted-foreground">
-                    <span className="truncate">Min {formatAmount(extremes[s.key].min, unit)}</span>
-                    <span className="truncate">Max {formatAmount(extremes[s.key].max, unit)}</span>
-                  </span>
-                )}
-              </button>
-            </FloatingTip>
-          );
-        })}
-      </div>
-
-      <div className="h-[460px] px-2 pb-3 max-md:h-[290px] max-md:px-0">
+    <div className={cn('relative h-[300px]', className)}>
+      {/* Out of the flow: a flexible height is not a size percentages can refer to. */}
+      <div className="absolute inset-0">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart
             data={data}
@@ -219,16 +164,17 @@ export function PerformanceChart({
               }
               formatter={(v) => formatAmount(Number(v), unit)}
             />
-            {visibleSeries.map((s) => (
+            {/* The net last: it stays visible where it meets another curve. */}
+            {[...visibleSeries].reverse().map((s) => (
               <Line
                 key={s.key}
                 dataKey={s.key}
                 name={s.label}
                 stroke={s.color}
-                strokeWidth={s.key === 'net' ? 2.5 : 1.75}
+                strokeWidth={precise ? 1.25 : s.key === 'net' ? 2.5 : 1.75}
                 dot={false}
                 activeDot={{ r: 4, strokeWidth: 0 }}
-                type="basis"
+                type={precise ? 'linear' : 'basis'}
                 hide={hidden.has(s.key)}
                 isAnimationActive={false}
               />
@@ -236,6 +182,67 @@ export function PerformanceChart({
           </LineChart>
         </ResponsiveContainer>
       </div>
-    </Card>
+    </div>
+  );
+}
+
+/** Series switched off in a legend. */
+export function useHiddenSeries() {
+  const [hidden, setHidden] = useState<ReadonlySet<SeriesKey>>(new Set());
+  const toggle = (key: SeriesKey) =>
+    setHidden((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+  return { hidden, toggle };
+}
+
+interface ChartLegendProps {
+  series: readonly SeriesKey[];
+  hidden: ReadonlySet<SeriesKey>;
+  onToggle: (key: SeriesKey) => void;
+  /** Min / max of each curve over the full selection (the chart data is downsampled). */
+  extremes?: CurveExtremes | null;
+  unit: Unit;
+  tournament?: boolean;
+  className?: string;
+}
+
+/** Checkboxes showing and hiding the curves. */
+export function ChartLegend({ series, hidden, onToggle, extremes, unit, tournament, className }: ChartLegendProps) {
+  return (
+    <div className={cn('flex flex-wrap items-center gap-x-5 gap-y-1.5', className)}>
+      {SERIES.filter((s) => series.includes(s.key)).map((s) => {
+        const on = !hidden.has(s.key);
+        const range = extremes?.[s.key];
+        return (
+          <FloatingTip key={s.key} content={tournament && s.key === 'net' ? TOURNAMENT_NET_INFO : s.info}>
+            <button
+              type="button"
+              role="checkbox"
+              aria-checked={on}
+              onClick={() => onToggle(s.key)}
+              className="flex items-center gap-2 rounded-[4px] py-0.5 text-left text-footnote font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+            >
+              <span
+                className={cn('flex size-3.5 shrink-0 items-center justify-center rounded-[3px] border', !on && 'border-separator-strong')}
+                style={on ? { backgroundColor: s.color, borderColor: s.color } : undefined}
+              >
+                {on && <Check className="size-2.5 text-background" strokeWidth={4} />}
+              </span>
+              <span className={cn(!on && 'text-muted-foreground')}>
+                {s.label}
+                {range && (
+                  <span className="block text-caption-2 font-normal tabular-nums text-muted-foreground">
+                    {formatAmount(range.min, unit)} à {formatAmount(range.max, unit)}
+                  </span>
+                )}
+              </span>
+            </button>
+          </FloatingTip>
+        );
+      })}
+    </div>
   );
 }

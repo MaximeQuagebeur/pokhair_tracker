@@ -1,12 +1,15 @@
 'use client';
 
 import { useMemo } from 'react';
-import { Grid3x3, MapPin, Tag, Trophy } from 'lucide-react';
+import Link from 'next/link';
+import { CalendarClock, Grid3x3, MapPin, Tag, Trophy, UserRound } from 'lucide-react';
+import { PlayerPicker } from '@/components/filters/player-picker';
 import { StartingHandsPicker } from '@/components/hands/StartingHandsPicker';
 import { TAG_ICON_COMPONENTS } from '@/components/players/tag-pill';
 import { choiceFilter, type FilterDef } from '@/components/ui/filters';
 import type { useHandTagging } from '@/hooks/use-hand-tags';
 import { TAG_COLORS, type PlayerTag } from '@/lib/annotations';
+import type { RoomFilter } from '@/lib/poker/filters';
 import {
   DEFAULT_HAND_FILTERS,
   ENDING_OPTIONS,
@@ -16,6 +19,9 @@ import {
   PREFLOP_OPTIONS,
   RESULT_OPTIONS,
 } from '@/lib/poker/hand-search';
+import { parsePlayerKey } from '@/lib/poker/players';
+import type { HandRecord } from '@/lib/poker/types';
+import { cn } from '@/lib/utils';
 import { useHandFilterStore } from '@/stores/useHandFilterStore';
 
 /** Icon of a tag in its colour, for menus. */
@@ -38,15 +44,37 @@ function startingHandsSummary(hands: string[]) {
 }
 
 /**
- * Filters of the hand history only: the main ones as chips (position, result, starting hands, tag), the others in
- * "More filters". `tag`: the tag filter once deleted tags are ignored.
+ * Filters of the hand history only: the main ones as chips (position, result, starting hands, tag, player), the others in
+ * "More filters". `tag`: the tag filter once deleted tags are ignored. `hands`, `room`: where the players come from.
  */
-export function useHandFilters(tagging: ReturnType<typeof useHandTagging>, tag: string) {
+export function useHandFilters(tagging: ReturnType<typeof useHandTagging>, tag: string, hands: HandRecord[], room: RoomFilter) {
   const filters = useHandFilterStore((s) => s.filters);
   const setFilter = useHandFilterStore((s) => s.setFilter);
 
   return useMemo(() => {
+    const opponent = filters.opponent ? parsePlayerKey(filters.opponent) : null;
+    const { session } = filters;
     const primary: FilterDef[] = [
+      {
+        // Set from the sessions table: there is nothing to choose here, only to remove.
+        kind: 'custom',
+        id: 'session',
+        label: 'Session',
+        icon: CalendarClock,
+        active: !!session,
+        summary: session?.label ?? '',
+        onClear: () => setFilter('session', null),
+        render: (inPanel) => (
+          <p className={cn('text-footnote text-muted-foreground', !inPanel && 'md:max-w-[17rem] md:p-3')}>
+            Mains de cash game : <span className="font-semibold text-foreground">{session?.label}</span>. Pour en voir une autre, passez par l’onglet{' '}
+            <Link href="/sessions/" className="text-primary hover:underline">
+              Sessions
+            </Link>
+            .
+          </p>
+        ),
+        hidden: !session,
+      },
       choiceFilter({
         id: 'position',
         label: 'Position',
@@ -103,6 +131,27 @@ export function useHandFilters(tagging: ReturnType<typeof useHandTagging>, tag: 
         onChange: (v) => setFilter('tag', v),
         display: 'chips',
       }),
+      {
+        kind: 'custom',
+        id: 'opponent',
+        label: 'Joueur',
+        icon: UserRound,
+        active: !!opponent,
+        summary: opponent?.name ?? '',
+        onClear: () => setFilter('opponent', null),
+        render: (inPanel, close) => (
+          <PlayerPicker
+            fill={inPanel}
+            hands={hands}
+            room={room}
+            value={filters.opponent}
+            onChange={(key) => {
+              setFilter('opponent', key);
+              close?.();
+            }}
+          />
+        ),
+      },
     ];
     const more: FilterDef[] = [
       choiceFilter({
@@ -140,5 +189,5 @@ export function useHandFilters(tagging: ReturnType<typeof useHandTagging>, tag: 
       }),
     ];
     return { primary, more };
-  }, [filters, setFilter, tagging.tags, tagging.handCounts, tag]);
+  }, [filters, setFilter, tagging.tags, tagging.handCounts, tag, hands, room]);
 }

@@ -1,7 +1,7 @@
-import { Card } from '@/components/ui/card';
 import { InfoTip } from '@/components/ui/tooltip';
-import type { DashboardStats, Unit } from '@/lib/poker/stats';
-import { cn, formatAmount, formatNumber, toneClass } from '@/lib/utils';
+import type { Metric } from '@/lib/poker/metrics';
+import type { DashboardStats } from '@/lib/poker/stats';
+import { cn, formatNumber, toneClass } from '@/lib/utils';
 
 function StatLabel({ label, info }: { label: string; info: string }) {
   return (
@@ -12,43 +12,11 @@ function StatLabel({ label, info }: { label: string; info: string }) {
   );
 }
 
-function KeyStat({
-  label,
-  value,
-  tone,
-  hint,
-  note,
-  info,
-}: {
-  label: string;
-  value: string;
-  tone: number | null;
-  hint: string;
-  note?: string;
-  info: string;
-}) {
-  return (
-    <Card className="flex min-w-0 flex-col justify-center gap-0.5 px-5 py-4 max-md:px-4 max-md:py-3.5">
-      <StatLabel label={label} info={info} />
-      <span
-        className={cn(
-          'whitespace-nowrap text-[1.875rem] font-semibold leading-tight tracking-tight tabular-nums max-md:text-[1.375rem]',
-          toneClass(tone),
-        )}
-      >
-        {value}
-      </span>
-      <span className="truncate text-footnote text-muted-foreground">{hint}</span>
-      {note && <span className="truncate text-caption tabular-nums text-tertiary">{note}</span>}
-    </Card>
-  );
-}
-
 function MiniStat({ label, value, info }: { label: string; value: string; info: string }) {
   return (
-    <div className="flex min-w-0 flex-col justify-center gap-0.5 bg-card px-4 py-3 max-md:px-3">
+    <div className="flex min-w-0 flex-col justify-center gap-0.5 px-4 py-2 max-md:pr-1">
       <StatLabel label={label} info={info} />
-      <span className="text-title-3 tabular-nums">{value}</span>
+      <span className="whitespace-nowrap text-title-3 tabular-nums max-md:text-callout max-md:font-semibold">{value}</span>
     </div>
   );
 }
@@ -70,61 +38,52 @@ export const INFO = {
   wsd: 'Won $ at ShowDown : % des abattages que vous remportez.',
 };
 
-export type StatsMode = 'cash' | 'tournament' | 'all';
-
-function primaryStats(stats: DashboardStats, unit: Unit, mode: StatsMode) {
-  const hands = `${stats.hands.toLocaleString('fr-FR')} mains`;
-  const tournaments = `${stats.tournaments.toLocaleString('fr-FR')} tournois`;
-  if (mode === 'tournament') {
-    return [
-      {
-        label: 'ROI',
-        value: formatNumber(stats.roi, 1, ' %'),
-        hint: `${tournaments} · ITM ${formatNumber(stats.itm, 1, ' %')}`,
-        tone: stats.roi,
-        info: INFO.roi,
-      },
-      { label: 'Gains nets', value: formatAmount(stats.net, 'eur'), hint: hands, tone: stats.net, info: INFO.net },
-    ];
-  }
-  const net = unit === 'eur' ? stats.net : stats.netBB;
-  const rake = unit === 'eur' ? formatAmount(stats.rake, 'eur') : formatAmount(Math.round(stats.rakeBB * 10) / 10, 'bb');
-  return [
-    {
-      label: mode === 'all' ? 'Winrate cash' : 'Winrate',
-      value: formatNumber(stats.winrate, 2, ' bb/100'),
-      hint: `All-in EV : ${formatNumber(stats.evWinrate, 2, ' bb/100')}`,
-      tone: stats.winrate,
-      info: INFO.winrate,
-    },
-    {
-      label: 'Gains nets',
-      value: formatAmount(net, unit),
-      hint: mode === 'all' && unit === 'eur' ? `${hands} · ${tournaments}` : hands,
-      note: `Rake payé : ${rake} (${formatNumber(stats.rakePer100, 2, ' bb/100')})`,
-      tone: net,
-      info: `${INFO.net} ${INFO.rake}`,
-    },
-  ];
+/** Playing habits, spread over their container. */
+export function HabitStats({ stats }: { stats: DashboardStats }) {
+  return (
+    <div className="grid flex-1 grid-cols-2 pb-2 max-xl:grid-cols-4">
+      <MiniStat label="VPIP" value={formatNumber(stats.vpip, 1, ' %')} info={INFO.vpip} />
+      <MiniStat label="PFR" value={formatNumber(stats.pfr, 1, ' %')} info={INFO.pfr} />
+      <MiniStat label="3Bet" value={formatNumber(stats.threeBet, 1, ' %')} info={INFO.threeBet} />
+      <MiniStat label="F3Bet" value={formatNumber(stats.foldToThreeBet, 1, ' %')} info={INFO.foldToThreeBet} />
+      <MiniStat label="FCBet" value={formatNumber(stats.foldToCbet, 1, ' %')} info={INFO.foldToCbet} />
+      <MiniStat label="AF" value={formatNumber(stats.af, 2)} info={INFO.af} />
+      <MiniStat label="WTSD" value={formatNumber(stats.wtsd, 1, ' %')} info={INFO.wtsd} />
+      <MiniStat label="W$SD" value={formatNumber(stats.wsd, 1, ' %')} info={INFO.wsd} />
+    </div>
+  );
 }
 
-/** Headline results, then the playing habits on a hairline grid. */
-export function StatCards({ stats, unit, mode }: { stats: DashboardStats; unit: Unit; mode: StatsMode }) {
+const METRIC_INFO: Record<string, string> = {
+  net: INFO.net,
+  winrate: INFO.winrate,
+  evWinrate: 'Winrate en remplaçant le résultat des all-in par votre équité dans le pot.',
+  netEv: 'Gains attendus : le résultat des all-in avant la river est remplacé par votre équité dans le pot.',
+  netPerHour: 'Gain moyen par heure de cash game, pauses entre les sessions exclues.',
+  handsPerHour: 'Mains de cash game par heure, toutes tables confondues.',
+  rake: INFO.rake,
+  netShowdown: 'Gains des mains de cash game allées jusqu’à l’abattage.',
+  netNonShowdown: 'Gains des mains de cash game terminées sans abattage.',
+  mainLimit: 'Limite de cash game la plus jouée.',
+  roi: INFO.roi,
+  itm: INFO.roi,
+};
+
+/** Key figures in a row. `lead`: the first one is the headline. */
+export function MetricRow({ metrics, lead, className }: { metrics: Metric[]; lead?: boolean; className?: string }) {
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,2.4fr)]">
-      {primaryStats(stats, unit, mode).map((s) => (
-        <KeyStat key={s.label} {...s} />
+    <dl className={cn('flex flex-wrap items-end gap-x-8 gap-y-3 max-md:grid max-md:grid-cols-2 max-md:gap-x-4', className)}>
+      {metrics.map((metric, i) => (
+        <div key={metric.key} className={cn('min-w-0', lead && i === 0 && 'max-md:col-span-2')}>
+          <dt className="label-caps flex items-center gap-1">
+            {metric.label}
+            {METRIC_INFO[metric.key] && <InfoTip content={METRIC_INFO[metric.key]} />}
+          </dt>
+          <dd className={cn('whitespace-nowrap font-semibold tabular-nums', lead && i === 0 ? 'text-[1.75rem] leading-tight tracking-tight' : 'text-[1.0625rem] leading-snug', toneClass(metric.tone))}>
+            {metric.value}
+          </dd>
+        </div>
       ))}
-      <Card className="col-span-2 grid grid-cols-4 gap-px overflow-hidden bg-separator lg:col-span-1 xl:grid-cols-8">
-        <MiniStat label="VPIP" value={formatNumber(stats.vpip, 1, ' %')} info={INFO.vpip} />
-        <MiniStat label="PFR" value={formatNumber(stats.pfr, 1, ' %')} info={INFO.pfr} />
-        <MiniStat label="3Bet" value={formatNumber(stats.threeBet, 1, ' %')} info={INFO.threeBet} />
-        <MiniStat label="F3Bet" value={formatNumber(stats.foldToThreeBet, 1, ' %')} info={INFO.foldToThreeBet} />
-        <MiniStat label="FCBet" value={formatNumber(stats.foldToCbet, 1, ' %')} info={INFO.foldToCbet} />
-        <MiniStat label="AF" value={formatNumber(stats.af, 2)} info={INFO.af} />
-        <MiniStat label="WTSD" value={formatNumber(stats.wtsd, 1, ' %')} info={INFO.wtsd} />
-        <MiniStat label="W$SD" value={formatNumber(stats.wsd, 1, ' %')} info={INFO.wsd} />
-      </Card>
-    </div>
+    </dl>
   );
 }

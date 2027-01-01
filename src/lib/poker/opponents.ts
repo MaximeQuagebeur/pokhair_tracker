@@ -15,7 +15,10 @@ interface PlayerTrack {
   facedOpen: boolean;
   foldedToOpen: boolean;
   postflopAggression: number;
+  postflopRaises: number;
   postflopCalls: number;
+  /** First decision with no raise before. */
+  unraised: boolean;
 }
 
 /** End-of-hand facts known by the parser. */
@@ -27,6 +30,9 @@ export interface OpponentContext {
   folded: Set<string>;
   shown: Map<string, number[]>;
   won: (player: string) => number;
+  /** Players who posted a blind out of turn. */
+  deadBlinds: Set<string>;
+  stackBB: (player: string) => number | undefined;
   net: (player: string) => number;
 }
 
@@ -61,6 +67,8 @@ export function createOpponentTracker() {
         facedOpen: false,
         foldedToOpen: false,
         postflopAggression: 0,
+        postflopRaises: 0,
+        unraised: false,
         postflopCalls: 0,
       };
       players.set(name, p);
@@ -78,6 +86,7 @@ export function createOpponentTracker() {
       p.flags.add('threeBetFaced');
       if (kind === 'fold') p.flags.add('foldToThreeBet');
     }
+    if (first && raises === 0) p.unraised = true;
     if (first && raises === 0 && calls === 0) {
       p.firstIn = true;
       p.openedFirstIn = kind === 'raise';
@@ -130,7 +139,10 @@ export function createOpponentTracker() {
         lastRaiser = name;
       }
     } else if (kind === 'call') p.postflopCalls++;
-    else p.postflopAggression++;
+    else {
+      p.postflopAggression++;
+      if (kind === 'raise') p.postflopRaises++;
+    }
   };
 
   /** Lines of the given players once the hand is fully parsed. */
@@ -149,7 +161,12 @@ export function createOpponentTracker() {
         flags.add('stealFaced');
         if (p.foldedToOpen) flags.add('foldToSteal');
       }
-      if (ctx.flopDealt && !p.foldedPreflop) flags.add('sawFlop');
+      if (p.unraised && position !== 'BB') flags.add('limpOpportunity');
+      if (ctx.deadBlinds.has(name)) flags.add('deadBlind');
+      if (ctx.flopDealt && !p.foldedPreflop) {
+        flags.add('sawFlop');
+        if (ctx.won(name) > 0) flags.add('wonAfterFlop');
+      }
       if (ctx.showdown && !ctx.folded.has(name)) {
         flags.add('showdown');
         if (ctx.won(name) > 0) flags.add('wonAtShowdown');
@@ -160,7 +177,10 @@ export function createOpponentTracker() {
       const cards = ctx.shown.get(name);
       if (cards?.length) line.cards = cards.map(cardToString);
       if (p.postflopAggression) line.postflopAggression = p.postflopAggression;
+      if (p.postflopRaises) line.postflopRaises = p.postflopRaises;
       if (p.postflopCalls) line.postflopCalls = p.postflopCalls;
+      const stackBB = ctx.stackBB(name);
+      if (stackBB !== undefined) line.stackBB = stackBB;
       return line;
     });
   };

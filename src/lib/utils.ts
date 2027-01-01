@@ -56,3 +56,12 @@ export function toneClass(value: number | null | undefined) {
 
 /** "+12,50 €" for gains, unchanged otherwise. */
 export const signed = (text: string, value: number) => (value > 0 ? `+${text}` : text);
+
+/** "1 h 05", "12 min". */
+export function formatDuration(ms: number) {
+  const minutes = Math.round(ms / 60_000);
+  if (ms <= 0) return '—';
+  if (minutes < 1) return '< 1 min';
+  const hours = Math.floor(minutes / 60);
+  return hours ? `${hours} h ${String(minutes % 60).padStart(2, '0')}` : `${minutes} min`;
+}

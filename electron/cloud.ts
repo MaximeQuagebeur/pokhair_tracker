@@ -22,6 +22,8 @@ const SCHEMA = [
   'CREATE INDEX IF NOT EXISTS hand_notes_updated_at ON hand_notes (updated_at)',
   'CREATE TABLE IF NOT EXISTS range_libraries (id TEXT PRIMARY KEY, updated_at INTEGER NOT NULL, modified_at INTEGER NOT NULL, data TEXT NOT NULL)',
   'CREATE INDEX IF NOT EXISTS range_libraries_updated_at ON range_libraries (updated_at)',
+  'CREATE TABLE IF NOT EXISTS labs (id TEXT PRIMARY KEY, updated_at INTEGER NOT NULL, modified_at INTEGER NOT NULL, data TEXT NOT NULL)',
+  'CREATE INDEX IF NOT EXISTS labs_updated_at ON labs (updated_at)',
 ];
 const BATCH_SIZE = 200;
 /** Same kinds as ANNOTATION_KINDS in src/lib/annotations.ts (this process cannot import from src). */
@@ -32,6 +34,7 @@ const ANNOTATION_TABLES = {
   handTagLinks: 'hand_tag_links',
   handNotes: 'hand_notes',
   rangeLibraries: 'range_libraries',
+  labs: 'labs',
 } as const;
 export type AnnotationKind = keyof typeof ANNOTATION_TABLES;
 const ANNOTATION_KINDS = Object.keys(ANNOTATION_TABLES) as AnnotationKind[];

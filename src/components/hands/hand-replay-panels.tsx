@@ -1,9 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  Check,
   ChevronFirst,
   ChevronLast,
   ChevronLeft,
@@ -11,9 +9,7 @@ import {
   ChevronsLeft,
   ChevronsRight,
   CircleHelp,
-  Copy,
   EyeOff,
-  FileText,
   Pause,
   Play,
   ScanEye,
@@ -21,20 +17,19 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { HandTagsControl } from '@/components/hands/hand-tags';
+import { splitMessage } from '@/components/hands/hand-details';
+import { AttachedTags } from '@/components/hands/hand-tags';
 import { MiniCard } from '@/components/hands/PlayingCard';
 import { playStepSound, ReplayTable, StepTimeline, STREETS } from '@/components/hands/PokerTableReplayer';
+import { HandLabControls, useSendToLab } from '@/components/lab/send-to-lab';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Segmented } from '@/components/ui/segmented';
-import { toast } from '@/components/ui/toast';
-import { NOTE_MAX_LENGTH } from '@/lib/annotations';
-import { db, saveHandNote } from '@/lib/db';
+import { useHandTagging } from '@/hooks/use-hand-tags';
+import { isHoldem } from '@/lib/lab/import';
 import {
-  describeHand,
   formatReplayAmount,
   type ReplayerHand,
-  type ReplayerStep,
   type ReplayStreet,
 } from '@/lib/poker/actionEngine';
 import type { HandRecord } from '@/lib/poker/types';
@@ -51,78 +46,7 @@ const SPEEDS = [
 const TABLE_W = 880;
 const TABLE_H = (TABLE_W * 9) / 16;
 const STREET_LABEL = Object.fromEntries(STREETS.map((s) => [s.value, s.label])) as Record<ReplayStreet, string>;
-const dateFormat = new Intl.DateTimeFormat('fr-FR', {
-  dateStyle: 'short',
-  timeStyle: 'medium',
-});
 const pct = (v: number) => `${(Math.round(v * 1000) / 10).toLocaleString('fr-FR')} %`;
-const NOTE_SAVE_DELAY_MS = 600;
-
-function HandNoteEditor({ handId }: { handId: string }) {
-  const record = useLiveQuery(() => db.handNotes.get(handId), [handId]);
-  const stored = record?.note ?? '';
-  const [draft, setDraft] = useState(stored);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState(false);
-  const pending = useRef<string | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-
-  const flush = useCallback(() => {
-    clearTimeout(timer.current);
-    const note = pending.current;
-    if (note === null) return;
-    void saveHandNote(handId, note).then(
-      () => {
-        if (pending.current === note) {
-          pending.current = null;
-          setSaving(false);
-        }
-        setSaveError(false);
-      },
-      () => {
-        setSaving(false);
-        setSaveError(true);
-        toast('Échec de l’enregistrement de la note', 'error');
-      },
-    );
-  }, [handId]);
-
-  useEffect(() => flush, [flush]);
-  useEffect(() => {
-    if (pending.current === null) setDraft(stored);
-  }, [stored]);
-
-  return (
-    <div className="border-t bg-card px-3 pb-2.5 pt-2">
-      <div className="mb-1.5 flex items-center justify-between gap-2">
-        <label htmlFor={`hand-note-${handId}`} className="label-caps">
-          Note
-        </label>
-        <span className="flex items-center gap-1 text-caption text-muted-foreground">
-          {!saving && !saveError && record?.note && <Check className="size-3" />}
-          {saving ? 'Enregistrement…' : saveError ? 'Échec de l’enregistrement' : record?.note ? 'Enregistrée' : 'Autosauvegarde'}
-        </span>
-      </div>
-      <textarea
-        id={`hand-note-${handId}`}
-        value={draft}
-        maxLength={NOTE_MAX_LENGTH}
-        rows={4}
-        onChange={(e) => {
-          setDraft(e.target.value);
-          pending.current = e.target.value;
-          setSaving(true);
-          setSaveError(false);
-          clearTimeout(timer.current);
-          timer.current = setTimeout(flush, NOTE_SAVE_DELAY_MS);
-        }}
-        onBlur={flush}
-        placeholder="Analyse, erreur, question pour plus tard…"
-        className="max-h-40 min-h-[88px] w-full resize-y rounded-md border border-separator-strong bg-fill-quaternary px-2.5 py-2 text-footnote leading-relaxed text-foreground placeholder:text-muted-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
-      />
-    </div>
-  );
-}
 
 /** Player who acts on the next step, what he has to call and the pot he plays for. */
 function nextToAct(replay: ReplayerHand, index: number) {
@@ -140,15 +64,6 @@ function nextToAct(replay: ReplayerHand, index: number) {
     pot,
     odds: toCall > 0 ? toCall / (pot + toCall) : 0,
   };
-}
-
-/** Splits "Bob relance à 2 €" into the actor and the action. */
-function splitMessage(step: ReplayerStep) {
-  const actor = step.activeSeat === null ? null : step.players.find((p) => p.seat === step.activeSeat);
-  if (actor && step.message.startsWith(actor.name)) {
-    return { actor, what: step.message.slice(actor.name.length).trim() };
-  }
-  return { actor: null, what: step.message };
 }
 
 function ToolToggle({
@@ -190,6 +105,7 @@ function ShortcutsDialog({ onClose }: { onClose: () => void }) {
     ['B', 'Montants en € / en big blinds'],
     ['V', 'Cartes adverses visibles'],
     ['R', 'Masquer les résultats'],
+    ['L', 'Envoyer la main au Lab'],
   ];
   return (
     <Dialog title="Raccourcis clavier" onClose={onClose}>
@@ -248,6 +164,9 @@ export function EmbeddedReplayer({
   } = useHandFilterStore();
   const [playing, setPlaying] = useState(false);
   const [help, setHelp] = useState(false);
+  const { send } = useSendToLab();
+  const { byId, idsByHand } = useHandTagging();
+  const tags = (idsByHand.get(hand.id) ?? []).flatMap((id) => byId.get(id) ?? []);
   const shown = useRef(index);
   const stage = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
@@ -327,6 +246,7 @@ export function EmbeddedReplayer({
     else if (key === 'b') setReplayerUnit(unit === 'bb' ? 'stake' : 'bb');
     else if (key === 'v') toggleRevealCards();
     else if (key === 'r') toggleHideResults();
+    else if (key === 'l' && isHoldem(hand.heroCards)) void send(hand);
     else if (key === '?') setHelp(true);
     else return;
     e.preventDefault();
@@ -376,36 +296,42 @@ export function EmbeddedReplayer({
           <EyeOff />
           <span className="max-2xl:hidden">Masquer résultats</span>
         </ToolToggle>
-        <span className="flex-1" />
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={onRandomHand}
-          disabled={!onRandomHand}
-          aria-label="Main au hasard"
-          title="Main au hasard (filtres actifs)"
-        >
-          <Shuffle />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={toggleSound}
-          aria-pressed={soundOn}
-          aria-label={soundOn ? 'Couper le son' : 'Activer le son'}
-          title={soundOn ? 'Couper le son' : 'Activer le son'}
-        >
-          {soundOn ? <Volume2 /> : <VolumeX />}
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={() => setHelp(true)}
-          aria-label="Raccourcis clavier"
-          title="Raccourcis clavier (?)"
-        >
-          <CircleHelp />
-        </Button>
+        {tags.length ? <AttachedTags tags={tags} /> : <span className="flex-1" />}
+        {/* Goes to the next line as a whole. */}
+        <div className="flex items-center gap-1.5">
+          <HandLabControls hand={hand} dense className="mr-1" />
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={onRandomHand}
+            disabled={!onRandomHand}
+            aria-label="Main au hasard"
+            title="Main au hasard (filtres actifs)"
+            // The history panel, right next to it, has the same button.
+            className="max-2xl:hidden"
+          >
+            <Shuffle />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={toggleSound}
+            aria-pressed={soundOn}
+            aria-label={soundOn ? 'Couper le son' : 'Activer le son'}
+            title={soundOn ? 'Couper le son' : 'Activer le son'}
+          >
+            {soundOn ? <Volume2 /> : <VolumeX />}
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => setHelp(true)}
+            aria-label="Raccourcis clavier"
+            title="Raccourcis clavier (?)"
+          >
+            <CircleHelp />
+          </Button>
+        </div>
       </div>
 
       <div ref={stage} className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden px-2 py-2">
@@ -579,175 +505,6 @@ export function EmbeddedReplayer({
         </div>
       )}
       {help && <ShortcutsDialog onClose={() => setHelp(false)} />}
-    </div>
-  );
-}
-
-interface HandDetailsPanelProps {
-  hand: HandRecord;
-  replay: ReplayerHand | null;
-  rawText: string | null;
-  index: number;
-  onSelect: (index: number) => void;
-}
-
-/** Right panel of /hands: hand summary, copy / tag actions and the action log, grouped by street. */
-export function HandDetailsPanel({ hand, replay, rawText, index, onSelect }: HandDetailsPanelProps) {
-  const { replayerUnit: unit, hideResults } = useHandFilterStore();
-  const [copied, setCopied] = useState<'raw' | 'flow' | null>(null);
-  const log = useRef<HTMLDivElement>(null);
-  const isCash = hand.gameType === 'cash';
-  const money = { isCash, bigBlind: hand.bigBlind };
-  const fmt = (v: number) => formatReplayAmount(v, replay ?? money, unit);
-
-  useEffect(() => setCopied(null), [hand.id]);
-  useEffect(() => {
-    log.current?.querySelector('[aria-current="step"]')?.scrollIntoView({ block: 'nearest' });
-  }, [index, hand.id]);
-
-  const copy = async (kind: 'raw' | 'flow') => {
-    const text =
-      kind === 'raw'
-        ? rawText
-        : replay &&
-          describeHand(replay, unit, [
-            `Main #${hand.id} — ${isCash ? 'Cash game' : 'Tournoi'} ${hand.limit} — ${hand.game}`,
-            `Table : ${hand.table} · ${dateFormat.format(hand.timestamp)}`,
-            `Héros : ${hand.hero}${hand.heroPosition ? ` (${hand.heroPosition})` : ''}`,
-          ]);
-    if (!text) return;
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(kind);
-      toast(kind === 'raw' ? 'Historique brut copié' : 'Déroulé de la main copié');
-    } catch {
-      toast('Échec de la copie', 'error');
-    }
-  };
-
-  return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="flex flex-col gap-1.5 border-b px-3 py-2.5">
-        <div className="truncate text-footnote font-semibold">
-          {hand.limit} · {hand.table}
-        </div>
-        <div className="truncate font-mono text-caption text-muted-foreground">
-          {dateFormat.format(hand.timestamp)} · #{hand.id}
-        </div>
-        <div className="flex items-center gap-1.5">
-          {hand.heroCards.map((c) => (
-            <MiniCard key={c} card={c} />
-          ))}
-          {hand.heroPosition && (
-            <span className="text-caption font-semibold text-muted-foreground">{hand.heroPosition}</span>
-          )}
-          {!hideResults && (
-            <span className={cn('ml-auto text-subheadline font-semibold tabular-nums', toneClass(hand.net))}>
-              {hand.net > 0 ? '+' : ''}
-              {formatReplayAmount(hand.net, money, 'stake')}
-            </span>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-          <Button
-            variant="gray"
-            size="sm"
-            onClick={() => copy('raw')}
-            disabled={!rawText}
-            title="Copier l'historique brut de la main"
-          >
-            {copied === 'raw' ? <Check /> : <FileText />}
-            Texte
-          </Button>
-          <Button
-            variant="gray"
-            size="sm"
-            onClick={() => copy('flow')}
-            disabled={!replay}
-            title="Copier le déroulé lisible (pour l'analyser ailleurs)"
-          >
-            {copied === 'flow' ? <Check /> : <Copy />}
-            Déroulé
-          </Button>
-          <HandTagsControl handId={hand.id} />
-        </div>
-      </div>
-
-      <div ref={log} className="min-h-0 flex-1 overflow-y-auto py-1">
-        {replay ? (
-          replay.steps.map((step, i) => {
-            const future = i > index;
-            const active = i === index;
-            const header =
-              i === 0 ? (
-                <div className="label-caps px-3 pb-1 pt-2">Préflop</div>
-              ) : step.kind === 'street' ? null : step.kind === 'payout' ||
-                (step.kind === 'showdown' && replay.steps[i - 1]?.kind !== 'showdown') ? (
-                <div className="label-caps px-3 pb-1 pt-3">{step.kind === 'payout' ? 'Résultat' : 'Abattage'}</div>
-              ) : null;
-            if (step.kind === 'street') {
-              return (
-                <button
-                  key={i}
-                  type="button"
-                  onClick={() => onSelect(i)}
-                  aria-current={active ? 'step' : undefined}
-                  className={cn(
-                    'mt-2 flex w-full items-center gap-1.5 border-y px-3 py-1.5 text-left transition-colors',
-                    active ? 'bg-primary/10' : 'bg-fill-quaternary hover:bg-fill-tertiary',
-                    future && 'opacity-45',
-                  )}
-                >
-                  <span className="label-caps !text-foreground">{STREET_LABEL[step.street]}</span>
-                  {step.board.slice(step.street === 'flop' ? 0 : -1).map((c) => (
-                    <MiniCard key={c} card={c} />
-                  ))}
-                  <span className="ml-auto text-caption tabular-nums text-muted-foreground">pot {fmt(step.pot)}</span>
-                </button>
-              );
-            }
-            const { actor, what } = splitMessage(step);
-            const hidden = hideResults && step.kind === 'payout';
-            return (
-              <div key={i}>
-                {header}
-                <button
-                  type="button"
-                  onClick={() => onSelect(i)}
-                  aria-current={active ? 'step' : undefined}
-                  className={cn(
-                    'flex w-full items-baseline gap-2 px-3 py-1 text-left text-footnote transition-colors',
-                    active ? 'bg-primary/10 shadow-[inset_2px_0_0_rgb(var(--primary))]' : 'hover:bg-fill-quaternary',
-                    future && 'opacity-45',
-                  )}
-                >
-                  {actor && (
-                    <span
-                      className={cn(
-                        'w-[42%] shrink-0 truncate font-medium',
-                        actor.isHero ? 'text-primary' : 'text-foreground',
-                      )}
-                    >
-                      {actor.position && (
-                        <span className="mr-1 font-mono text-caption-2 text-muted-foreground">{actor.position}</span>
-                      )}
-                      {actor.name}
-                    </span>
-                  )}
-                  <span
-                    className={cn('min-w-0 flex-1', actor ? 'text-right text-muted-foreground' : 'text-foreground')}
-                  >
-                    {hidden ? 'Afficher le résultat' : what}
-                  </span>
-                </button>
-              </div>
-            );
-          })
-        ) : (
-          <p className="p-4 text-center text-footnote text-muted-foreground">Déroulé indisponible.</p>
-        )}
-      </div>
-      <HandNoteEditor key={hand.id} handId={hand.id} />
     </div>
   );
 }

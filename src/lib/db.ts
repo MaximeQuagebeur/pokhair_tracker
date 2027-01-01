@@ -4,6 +4,7 @@ import {
   ANNOTATION_SANITIZERS,
   handTagKey,
   isNewer,
+  LAB_NAME_MAX_LENGTH,
   NOTE_MAX_LENGTH,
   TAG_NAME_MAX_LENGTH,
   type AnnotationKind,
@@ -16,6 +17,8 @@ import {
   type PlayerNote,
   type PlayerTag,
 } from './annotations';
+import { blankLab, packLab } from './lab/state';
+import type { LabRecord } from './lab/types';
 import { isBetclicHistory, parseBetclicFile } from './poker/betclic-parser';
 import { playerKey } from './poker/players';
 import { parseWinamaxFile } from './poker/winamax-parser';
@@ -43,6 +46,7 @@ class PokhairDB extends Dexie {
   handNotes!: Table<HandNote, string>;
   rangeLibraries!: Table<RangeLibraryRecord, string>;
   rangeUis!: Table<RangeUiRecord, string>;
+  labs!: Table<LabRecord, string>;
 
   constructor() {
     super('pokhair');
@@ -131,6 +135,26 @@ class PokhairDB extends Dexie {
     this.version(14).stores({ rangeLibraries: 'id, updatedAt, dirty', rangeUis: 'id, updatedAt' });
     // v15 adds notes attached to individual hands; no hand history re-parse is needed.
     this.version(15).stores({ handNotes: 'id, dirty' });
+    // v16 adds the labs (user documents): no hand history re-parse is needed.
+    this.version(16).stores({ labs: 'id, dirty, handId' });
+    // v17 stores every decision of a hand (statistics page): re-parse every file.
+    this.version(17)
+      .stores({})
+      .upgrade(async (tx) => {
+        await tx.table('files').clear();
+      });
+    // v18 stores the opponents' stacks, dead blinds and limp opportunities (player profiles): re-parse every file.
+    this.version(18)
+      .stores({})
+      .upgrade(async (tx) => {
+        await tx.table('files').clear();
+      });
+    // v19 stores the size of the bets (player panel): re-parse every file.
+    this.version(19)
+      .stores({})
+      .upgrade(async (tx) => {
+        await tx.table('files').clear();
+      });
   }
 }
 
@@ -285,6 +309,37 @@ export async function saveHandNote(handId: string, note: string) {
   notifyAnnotations();
 }
 
+/** Creates or edits a lab; returns the stamp of the edit. */
+export async function saveLab(id: string, patch: Partial<Pick<LabRecord, 'name' | 'data' | 'handId'>>): Promise<number> {
+  const updatedAt = await db.transaction('rw', db.labs, async () => {
+    const current = await db.labs.get(id);
+    const stamp = editStamp(current?.updatedAt);
+    await db.labs.put({
+      id,
+      handId: null,
+      createdAt: stamp,
+      ...current,
+      ...patch,
+      name: (patch.name ?? current?.name ?? '').trim().slice(0, LAB_NAME_MAX_LENGTH),
+      data: patch.data ?? current?.data ?? packLab(blankLab()),
+      updatedAt: stamp,
+      dirty: 1,
+    });
+    return stamp;
+  });
+  notifyAnnotations();
+  return updatedAt;
+}
+
+export async function deleteLab(id: string) {
+  await db.transaction('rw', db.labs, async () => {
+    const current = await db.labs.get(id);
+    if (!current) return;
+    await db.labs.put({ ...current, data: packLab(blankLab()), deleted: true, updatedAt: editStamp(current.updatedAt), dirty: 1 });
+  });
+  notifyAnnotations();
+}
+
 const ANNOTATION_TABLES: { [K in AnnotationKind]: Table<AnnotationRecords[K], string> } = {
   tags: db.playerTags,
   notes: db.playerNotes,
@@ -292,6 +347,7 @@ const ANNOTATION_TABLES: { [K in AnnotationKind]: Table<AnnotationRecords[K], st
   handTagLinks: db.handTagLinks,
   handNotes: db.handNotes,
   rangeLibraries: db.rangeLibraries,
+  labs: db.labs,
 };
 const annotationTable = (kind: AnnotationKind) => ANNOTATION_TABLES[kind] as unknown as Table<AnnotationRecord, string>;
 

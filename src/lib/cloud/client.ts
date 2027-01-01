@@ -10,6 +10,8 @@ const CURSOR_KEY = (kind: string) => `pokhair.cloudCursor.${kind}`;
 const DIRTY_KEY = 'pokhair.cloudDirty';
 const PUSH_CHUNK = 500;
 const ANNOTATION_POST_CHUNK = 200;
+/** A lab carries its ranges: smaller batches stay under the request size limit. */
+const LAB_POST_CHUNK = 20;
 
 export interface CloudPayload {
   hands: HandRecord[];
@@ -131,8 +133,9 @@ async function pushAnnotations(pending: AnnotationPayload) {
   }
   for (const kind of ANNOTATION_KINDS) {
     const rows = pending[kind];
-    for (let i = 0; i < rows.length; i += ANNOTATION_POST_CHUNK) {
-      await api({ kind }, { rows: rows.slice(i, i + ANNOTATION_POST_CHUNK) });
+    const chunk = kind === 'labs' ? LAB_POST_CHUNK : ANNOTATION_POST_CHUNK;
+    for (let i = 0; i < rows.length; i += chunk) {
+      await api({ kind }, { rows: rows.slice(i, i + chunk) });
     }
   }
 }

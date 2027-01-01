@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { HandTagsControl } from '@/components/hands/hand-tags';
 import { MiniCard, PlayingCard } from '@/components/hands/PlayingCard';
+import { HandLabControls } from '@/components/lab/send-to-lab';
 import { Button } from '@/components/ui/button';
 import { PopUpButton } from '@/components/ui/popover';
 import { Segmented } from '@/components/ui/segmented';
@@ -202,6 +203,7 @@ export function PokerTableReplayer({
             </span>
           )}
           <div className="flex items-center gap-2">
+            <HandLabControls hand={hand} />
             <HandTagsControl handId={hand.id} />
             <Button
               variant="gray"

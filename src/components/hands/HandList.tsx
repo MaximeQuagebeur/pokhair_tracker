@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useRouter } from 'next/navigation';
 import {
@@ -11,16 +11,18 @@ import {
   LoaderCircle,
   SearchX,
   Shuffle,
-  Tag,
   Tags,
   ChevronRight,
+  X,
 } from 'lucide-react';
 import { useHandFilters } from '@/components/filters/hand-filters';
 import { useScopeFilters } from '@/components/filters/scope-filters';
 import { HandTable } from '@/components/hands/HandTable';
-import { EmbeddedReplayer, HandDetailsPanel } from '@/components/hands/hand-replay-panels';
+import { HandDetailsPanel, HandNoteCard } from '@/components/hands/hand-details';
+import { EmbeddedReplayer } from '@/components/hands/hand-replay-panels';
 import { MiniCard } from '@/components/hands/PlayingCard';
 import { HandTagsDialog } from '@/components/hands/hand-tags';
+import { HandRowMenu } from '@/components/lab/send-to-lab';
 import { RoomSelect, ROOM_LABELS } from '@/components/layout/room-select';
 import { HandTagManagerDialog } from '@/components/players/tag-dialogs';
 import { useSync } from '@/components/providers/sync-provider';
@@ -28,19 +30,22 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FilterBar, FilterGrid, isFilterActive } from '@/components/ui/filters';
-import { SearchField } from '@/components/ui/search-field';
 import { PageHeader } from '@/components/ui/page-header';
 import { Pagination } from '@/components/ui/pagination';
 import { Segmented } from '@/components/ui/segmented';
 import { ActionMenu, PopUpButton } from '@/components/ui/popover';
 import { toast } from '@/components/ui/toast';
+import { useLabQueue } from '@/hooks/use-lab-queue';
+import { useEscapeLayer } from '@/hooks/use-escape-layer';
 import { useHandSearch } from '@/hooks/use-hand-search';
 import { MOBILE_QUERY, useIsMobile } from '@/hooks/use-is-mobile';
 import { fetchHandText, fetchHandTexts, isCloudWeb } from '@/lib/cloud/client';
 import { db } from '@/lib/db';
 import { TAG_COLORS } from '@/lib/annotations';
 import { netBB, SORT_OPTIONS, type SortDir, type SortKey } from '@/lib/poker/hand-search';
-import { buildReplay } from '@/lib/poker/actionEngine';
+import { parsePlayerKey } from '@/lib/poker/players';
+import { buildReplay, formatReplayAmount } from '@/lib/poker/actionEngine';
+import type { HandRecord } from '@/lib/poker/types';
 import { cn, formatNumber, signed, toneClass } from '@/lib/utils';
 import { useHandFilterStore } from '@/stores/useHandFilterStore';
 
@@ -65,20 +70,24 @@ async function loadHandTexts(ids: string[]): Promise<string[]> {
   return ids.flatMap((id) => byId.get(id) ?? []);
 }
 
-/** Hand history: header actions, filters, results and the list (replayer modal on desktop). */
+/**
+ * Hand history. Desktop: the whole list as a table, which shrinks to a side panel next to the replayer and the action
+ * log once a hand is open. Phones: the list, hands opening on their own page.
+ */
 export function HandList() {
   const { chooseFolder } = useSync();
   const { selectedHandId, selectHand, replayHands, resetFilters, setFilter } = useHandFilterStore();
   const handFilters = useHandFilterStore((s) => s.filters);
+  const opponent = handFilters.opponent ? parsePlayerKey(handFilters.opponent) : null;
   const isMobile = useIsMobile();
   // The hand open in the replayer stays in the list when its tags stop matching the tag filter.
   const { hands, all, filtered, room, scope, limits, tag, tagging } = useHandSearch(
     isMobile === false ? selectedHandId : null,
   );
-  const { filters: scopeFilters, resetScope } = useScopeFilters(limits);
-  const { primary, more } = useHandFilters(tagging, tag);
+  const { filters: scopeFilters, resetScope } = useScopeFilters(limits, !handFilters.session);
+  const { primary, more } = useHandFilters(tagging, tag, all, room);
   const activeFilterCount = [...scopeFilters, ...primary, ...more].filter(isFilterActive).length;
-  const filtersActive = activeFilterCount > 0 || !!handFilters.query.trim();
+  const filtersActive = activeFilterCount > 0;
   const [filtersOpen, setFiltersOpen] = useState(true);
   useEffect(() => setFiltersOpen(localStorage.getItem(FILTERS_OPEN_KEY) !== '0'), []);
   const toggleFiltersOpen = () => {
@@ -92,6 +101,7 @@ export function HandList() {
   const [sideTab, setSideTab] = useState<'list' | 'details'>('list');
   const [taggingHand, setTaggingHand] = useState<string | null>(null);
   const router = useRouter();
+  const labQueue = useLabQueue();
 
   const openHand = (id: string) => {
     setReplayIndex(0);
@@ -100,8 +110,42 @@ export function HandList() {
     if (window.matchMedia(MOBILE_QUERY).matches) router.push('/replayer/');
   };
 
+  // A click beside an open menu only closes it: it must not open the hand underneath. Read on `window`, before the menu
+  // closes itself on the same press.
+  const dismissing = useRef(false);
+  useEffect(() => {
+    const onPointerDown = () => {
+      dismissing.current = !!document.querySelector('[data-dialog]');
+    };
+    window.addEventListener('pointerdown', onPointerDown, true);
+    return () => window.removeEventListener('pointerdown', onPointerDown, true);
+  }, []);
+
   const selectedIndex = selectedHandId ? filtered.findIndex((h) => h.id === selectedHandId) : -1;
   const selected = selectedIndex >= 0 ? filtered[selectedIndex] : all.find((h) => h.id === selectedHandId);
+  /** Desktop: three panels view. While the hands load, the one asked for by another page is expected. */
+  const replaying = !!selectedHandId && (!!selected || !hands);
+  useEscapeLayer(() => selectHand(null), replaying && isMobile === false);
+  // The next visit starts with the list again. On phones, the replayer tab keeps the last hand.
+  useEffect(
+    () => () => {
+      // React runs the cleanups once more in development, without leaving the page.
+      if (window.location.pathname.startsWith('/hands') || window.matchMedia(MOBILE_QUERY).matches) return;
+      useHandFilterStore.getState().selectHand(null);
+    },
+    [],
+  );
+  // Closing a hand shows where it was in the table.
+  const table = useRef<HTMLDivElement>(null);
+  const [lastId, setLastId] = useState<string | null>(null);
+  useEffect(() => {
+    if (selectedHandId) setLastId(selectedHandId);
+  }, [selectedHandId]);
+  useEffect(() => {
+    if (replaying || !lastId) return;
+    table.current?.querySelector(`[data-hand="${CSS.escape(lastId)}"]`)?.scrollIntoView({ block: 'center' });
+    // Only when going back to the table, not when its rows change.
+  }, [replaying]);
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount - 1);
   const visible = filtered.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
@@ -167,6 +211,44 @@ export function HandList() {
   };
   const empty = hands?.length === 0;
   const copyLabel = 'Copier les mains filtrées';
+  const sortMenu = (
+    <PopUpButton
+      label="Trier les mains"
+      prefix="Trier :"
+      variant="ghost"
+      size="sm"
+      align="end"
+      value={`${handFilters.sortKey}-${handFilters.sortDir}` as const}
+      options={SORT_OPTIONS}
+      onChange={(v) => {
+        const [key, dir] = v.split('-') as [SortKey, SortDir];
+        setSort(key, dir);
+      }}
+    />
+  );
+  const rowMenu = (hand: HandRecord) => (
+    <HandRowMenu hand={hand} queued={labQueue?.has(hand.id) ?? false} onTag={() => setTaggingHand(hand.id)} />
+  );
+  const listActions = (
+    <>
+      <Button variant="ghost" size="icon-sm" onClick={randomHand} disabled={!filtered.length} aria-label="Main au hasard" title="Main au hasard (filtres actifs)">
+        <Shuffle />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        onClick={copyAll}
+        disabled={!filtered.length || copying}
+        aria-label={copyLabel}
+        title="Copier l'historique brut de toutes les mains filtrées"
+      >
+        {copying ? <LoaderCircle className="animate-spin" /> : <Copy />}
+      </Button>
+      <Button variant="ghost" size="icon-sm" onClick={() => setManagingTags(true)} aria-label="Gérer les tags" title="Créer, modifier ou supprimer les tags des mains">
+        <Tags />
+      </Button>
+    </>
+  );
 
   return (
     <div className="flex flex-col gap-5 max-md:gap-4">
@@ -176,6 +258,12 @@ export function HandList() {
         actions={
           <>
             <RoomSelect variant="pill" className="md:hidden" />
+            {replaying && (
+              <Button variant="gray" size="sm" onClick={() => selectHand(null)} title="Revenir à la liste (Échap)" className="max-md:hidden">
+                <X />
+                Fermer la main
+              </Button>
+            )}
             {!empty && (
               <>
                 <Button
@@ -230,11 +318,6 @@ export function HandList() {
       ) : (
         <>
           <div className="flex flex-col gap-4 md:hidden">
-            <SearchField
-              value={handFilters.query}
-              onChange={(v) => setFilter('query', v)}
-              placeholder="Joueur, main (AKs), ID de main…"
-            />
             <FilterBar
               filters={[...scopeFilters, ...primary]}
               more={more}
@@ -260,26 +343,16 @@ export function HandList() {
                 )}
               </p>
               <div className="flex shrink-0 items-center gap-2">
-                <PopUpButton
-                  label="Trier les mains"
-                  prefix="Trier :"
-                  variant="ghost"
-                  size="sm"
-                  align="end"
-                  value={`${handFilters.sortKey}-${handFilters.sortDir}` as const}
-                  options={SORT_OPTIONS}
-                  onChange={(v) => {
-                    const [key, dir] = v.split('-') as [SortKey, SortDir];
-                    setSort(key, dir);
-                  }}
-                />
+                {sortMenu}
                 <Pagination page={currentPage} pageCount={pageCount} onChange={setPage} className="max-md:hidden" />
               </div>
             </div>
           </div>
 
-          <div className="hidden h-[calc(100dvh-8.75rem)] min-h-[520px] grid-cols-[minmax(240px,300px)_minmax(0,1fr)] gap-2.5 md:grid xl:grid-cols-[minmax(260px,0.85fr)_minmax(0,1.7fr)_minmax(260px,0.85fr)] 2xl:grid-cols-[340px_minmax(0,1fr)_340px]">
-            <Card className="flex min-h-0 flex-col overflow-hidden">
+          {replaying && (
+            <div className="hidden h-[calc(100dvh-8.75rem)] min-h-[520px] grid-cols-[minmax(240px,300px)_minmax(0,1fr)] gap-2.5 md:grid xl:grid-cols-[minmax(260px,0.85fr)_minmax(0,1.7fr)_minmax(260px,0.85fr)] 2xl:grid-cols-[340px_minmax(0,1fr)_340px]">
+            <div className="flex min-h-0 flex-col gap-2.5">
+            <Card className="flex min-h-0 flex-1 flex-col overflow-hidden">
               {/* Below xl the details panel shares this column with the list. */}
               <div className="border-b p-2 xl:hidden">
                 <Segmented
@@ -298,41 +371,8 @@ export function HandList() {
                 <div className="flex flex-col gap-2.5 border-b p-2.5">
                   <div className="flex items-center gap-1">
                     <span className="label-caps flex-1">Historique</span>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      onClick={randomHand}
-                      disabled={!filtered.length}
-                      aria-label="Main au hasard"
-                      title="Main au hasard (filtres actifs)"
-                    >
-                      <Shuffle />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      onClick={copyAll}
-                      disabled={!filtered.length || copying}
-                      aria-label={copyLabel}
-                      title="Copier l'historique brut de toutes les mains filtrées"
-                    >
-                      {copying ? <LoaderCircle className="animate-spin" /> : <Copy />}
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      onClick={() => setManagingTags(true)}
-                      aria-label="Gérer les tags"
-                      title="Créer, modifier ou supprimer les tags des mains"
-                    >
-                      <Tags />
-                    </Button>
+                    {listActions}
                   </div>
-                  <SearchField
-                    value={handFilters.query}
-                    onChange={(v) => setFilter('query', v)}
-                    placeholder="Joueur, main (AKs), ID de main, table…"
-                  />
                   <button
                     type="button"
                     onClick={toggleFiltersOpen}
@@ -358,7 +398,7 @@ export function HandList() {
                         <>
                           {' · '}
                           <span className={cn('font-medium tabular-nums', toneClass(totals.net))}>
-                            {signed(formatNumber(totals.net, 2, ' €'), totals.net)}
+                            {unit === 'bb' ? signed(formatNumber(totals.bb, 1, ' bb'), totals.bb) : signed(formatNumber(totals.net, 2, ' €'), totals.net)}
                           </span>
                         </>
                       )}
@@ -371,19 +411,7 @@ export function HandList() {
                         </>
                       )}
                     </p>
-                    <PopUpButton
-                      label="Trier les mains"
-                      prefix="Trier :"
-                      variant="ghost"
-                      size="sm"
-                      align="end"
-                      value={`${handFilters.sortKey}-${handFilters.sortDir}` as const}
-                      options={SORT_OPTIONS}
-                      onChange={(v) => {
-                        const [key, dir] = v.split('-') as [SortKey, SortDir];
-                        setSort(key, dir);
-                      }}
-                    />
+                    {sortMenu}
                   </div>
                 </div>
                 <div className="min-h-0 flex-1 overflow-y-auto">
@@ -405,7 +433,7 @@ export function HandList() {
                             <button
                               type="button"
                               ref={active ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
-                              onClick={() => openHand(hand.id)}
+                              onClick={() => !dismissing.current && openHand(hand.id)}
                               className="grid min-w-0 flex-1 grid-cols-[62px_34px_minmax(0,1fr)_auto] items-center gap-2 py-1.5 pl-2.5 text-left"
                             >
                               <span className="flex gap-0.5">
@@ -440,21 +468,10 @@ export function HandList() {
                                   !hideResults && toneClass(hand.net),
                                 )}
                               >
-                                {hideResults ? '' : signed(formatNumber(hand.net, 2, ' €'), hand.net)}
+                                {hideResults ? '' : signed(formatReplayAmount(hand.net, { isCash: hand.gameType === 'cash', bigBlind: hand.bigBlind }, unit), hand.net)}
                               </span>
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => setTaggingHand(hand.id)}
-                              aria-label="Taguer cette main"
-                              title="Taguer cette main"
-                              className={cn(
-                                'mx-1 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-opacity hover:bg-fill-tertiary hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
-                                tags.length ? 'opacity-100' : 'opacity-0 group-hover/row:opacity-100',
-                              )}
-                            >
-                              <Tag className="size-3.5" />
-                            </button>
+                            <span className="mx-1 flex">{rowMenu(hand)}</span>
                           </li>
                         );
                       })}
@@ -491,13 +508,13 @@ export function HandList() {
                     index={Math.min(replayIndex, (selectedReplay?.steps.length ?? 1) - 1)}
                     onSelect={setReplayIndex}
                   />
-                ) : (
-                  <p className="p-4 text-center text-footnote text-muted-foreground">Aucune main sélectionnée.</p>
-                )}
+                ) : null}
               </div>
             </Card>
+            {selected && sideTab === 'details' && <HandNoteCard key={selected.id} handId={selected.id} className="xl:hidden" />}
+            </div>
 
-            <Card className="min-h-0 overflow-hidden">
+            <Card className="min-h-0 animate-slide-in overflow-hidden">
               {selected ? (
                 <EmbeddedReplayer
                   hand={selected}
@@ -514,17 +531,11 @@ export function HandList() {
                   }
                   onRandomHand={filtered.length ? randomHand : undefined}
                 />
-              ) : (
-                <EmptyState
-                  icon={ListVideo}
-                  title="Sélectionnez une main"
-                  description="Choisissez une main dans l’historique pour lancer le replay."
-                  className="h-full justify-center"
-                />
-              )}
+              ) : null}
             </Card>
 
-            <Card className="hidden min-h-0 overflow-hidden xl:block">
+            <div className="hidden min-h-0 animate-slide-in flex-col gap-2.5 xl:flex">
+            <Card className="min-h-0 flex-1 overflow-hidden">
               {selected ? (
                 <HandDetailsPanel
                   hand={selected}
@@ -533,39 +544,71 @@ export function HandList() {
                   index={Math.min(replayIndex, (selectedReplay?.steps.length ?? 1) - 1)}
                   onSelect={setReplayIndex}
                 />
-              ) : (
-                <p className="p-4 text-center text-footnote text-muted-foreground">Aucune main sélectionnée.</p>
-              )}
+              ) : null}
             </Card>
+            {selected && <HandNoteCard key={selected.id} handId={selected.id} />}
+            </div>
           </div>
+          )}
 
-          <div className="md:hidden">
-            <Card className="overflow-hidden max-md:rounded-none max-md:bg-transparent max-md:shadow-none">
-              {visible.length ? (
-                <HandTable
-                  hands={visible}
-                  selectedId={selectedHandId}
-                  onSelect={openHand}
-                  sort={{
-                    key: handFilters.sortKey,
-                    dir: handFilters.sortDir,
-                    onSort: setSort,
-                  }}
-                />
-              ) : hands ? (
-                <EmptyState icon={SearchX} title="Aucune main" description="Aucune main ne correspond à ces filtres.">
-                  <Button variant="tinted" onClick={resetAll}>
-                    Réinitialiser les filtres
-                  </Button>
-                </EmptyState>
-              ) : (
-                <div className="flex items-center justify-center gap-2 py-20 text-subheadline text-muted-foreground">
-                  <LoaderCircle className="size-4 animate-spin" />
-                  Chargement…
+          <div className={cn('md:h-[calc(100dvh-8.75rem)] md:min-h-[520px]', replaying && 'md:hidden')}>
+            <Card className="overflow-hidden max-md:rounded-none max-md:bg-transparent max-md:shadow-none md:flex md:h-full md:flex-col">
+              <div className="flex flex-col gap-3 border-b px-4 py-3 max-md:hidden">
+                <FilterBar filters={[...scopeFilters, ...primary]} more={more} onReset={resetAll} />
+                <div className="flex items-center gap-4">
+                  <p className="min-w-0 flex-1 truncate text-footnote text-muted-foreground">
+                    <span className="font-semibold text-foreground">{hands ? plural(filtered.length, 'main') : '…'}</span>
+                    {all.length > 0 && <> sur {all.length.toLocaleString('fr-FR')}</>}
+                    {totals.cash > 0 && !hideResults && (
+                      <>
+                        {' · Cash '}
+                        <span className={cn('font-medium tabular-nums', toneClass(totals.net))}>{signed(formatNumber(totals.net, 2, ' €'), totals.net)}</span>
+                        <span className={cn('tabular-nums', toneClass(totals.bb))}> ({signed(formatNumber(totals.bb, 1, ' bb'), totals.bb)})</span>
+                      </>
+                    )}
+                  </p>
+                  <div className="flex shrink-0 items-center gap-1">
+                    {sortMenu}
+                    {listActions}
+                  </div>
+                </div>
+              </div>
+              <div ref={table} className="md:min-h-0 md:flex-1 md:overflow-auto">
+                {visible.length ? (
+                  <HandTable
+                    hands={visible}
+                    selectedId={selectedHandId ?? lastId}
+                    onSelect={(id) => !dismissing.current && openHand(id)}
+                    opponentOf={opponent ? (h) => h.opponents?.find((o) => o.name === opponent.name) : undefined}
+                    sort={{
+                      key: handFilters.sortKey,
+                      dir: handFilters.sortDir,
+                      onSort: setSort,
+                    }}
+                    actions={rowMenu}
+                    hideResults={hideResults}
+                    stickyHeader
+                  />
+                ) : hands ? (
+                  <EmptyState icon={SearchX} title="Aucune main" description="Aucune main ne correspond à ces filtres.">
+                    <Button variant="tinted" onClick={resetAll}>
+                      Réinitialiser les filtres
+                    </Button>
+                  </EmptyState>
+                ) : (
+                  <div className="flex items-center justify-center gap-2 py-20 text-subheadline text-muted-foreground">
+                    <LoaderCircle className="size-4 animate-spin" />
+                    Chargement…
+                  </div>
+                )}
+              </div>
+              {pageCount > 1 && (
+                <div className="flex justify-center border-t py-1.5 max-md:hidden">
+                  <Pagination page={currentPage} pageCount={pageCount} onChange={setPage} />
                 </div>
               )}
             </Card>
-            <Pagination page={currentPage} pageCount={pageCount} onChange={setPage} className="mt-4 self-center" />
+            <Pagination page={currentPage} pageCount={pageCount} onChange={setPage} className="mt-4 self-center md:hidden" />
           </div>
         </>
       )}

@@ -1,3 +1,5 @@
+import { packLab, unpackLab } from './lab/state';
+import type { LabRecord } from './lab/types';
 import { playerKey } from './poker/players';
 import type { Room } from './poker/types';
 import { sanitizeRangeLibrary } from './ranges/engine';
@@ -7,6 +9,7 @@ import type { RangeLibraryRecord } from './ranges/types';
 
 export const NOTE_MAX_LENGTH = 5000;
 export const TAG_NAME_MAX_LENGTH = 24;
+export const LAB_NAME_MAX_LENGTH = 80;
 
 export const TAG_COLORS = {
   red: { label: 'Rouge', bg: '#dc2626', fg: '#ffffff' },
@@ -79,6 +82,12 @@ export interface HandTagLink extends Synced {
   deleted?: boolean;
 }
 
+/**
+ * Reserved tag id: a link to it puts the hand in the "Mains à lab" list. Stored with the tag links, it syncs like
+ * them, and is never shown as a tag since no tag has this id.
+ */
+export const LAB_QUEUE_TAG = 'lab-queue';
+
 export const handTagKey = (handId: string, tagId: string) => `${handId}:${tagId}`;
 
 /** Free-form note attached to one hand. */
@@ -146,8 +155,25 @@ export function sanitizeRangeLibraryRecord(input: unknown): RangeLibraryRecord |
   return clean ? { id: 'main', library: clean, updatedAt } : null;
 }
 
+export function sanitizeLab(input: unknown): LabRecord | null {
+  if (!isRecord(input)) return null;
+  const { id, name, handId, createdAt, data, deleted, updatedAt } = input;
+  if (typeof id !== 'string' || !id || id.length > 64 || !isStamp(createdAt) || !isStamp(updatedAt)) return null;
+  const state = unpackLab(data);
+  if (!state) return null;
+  return {
+    id,
+    name: typeof name === 'string' ? name.slice(0, LAB_NAME_MAX_LENGTH) : '',
+    handId: typeof handId === 'string' && handId && handId.length <= 100 ? handId : null,
+    createdAt,
+    data: packLab(state),
+    updatedAt,
+    ...(deleted === true ? { deleted } : {}),
+  };
+}
+
 /** Kinds of records exchanged with the cloud. Tags come before what refers to them. */
-export const ANNOTATION_KINDS = ['tags', 'notes', 'handTags', 'handTagLinks', 'handNotes', 'rangeLibraries'] as const;
+export const ANNOTATION_KINDS = ['tags', 'notes', 'handTags', 'handTagLinks', 'handNotes', 'rangeLibraries', 'labs'] as const;
 export type AnnotationKind = (typeof ANNOTATION_KINDS)[number];
 
 export interface AnnotationRecords {
@@ -157,6 +183,7 @@ export interface AnnotationRecords {
   handTagLinks: HandTagLink;
   handNotes: HandNote;
   rangeLibraries: RangeLibraryRecord;
+  labs: LabRecord;
 }
 export type AnnotationRecord = AnnotationRecords[AnnotationKind];
 /** Records of every kind, e.g. the local edits waiting to reach the cloud. */
@@ -170,4 +197,5 @@ export const ANNOTATION_SANITIZERS: { [K in AnnotationKind]: (input: unknown) =>
   handTagLinks: sanitizeHandTagLink,
   handNotes: sanitizeHandNote,
   rangeLibraries: sanitizeRangeLibraryRecord,
+  labs: sanitizeLab,
 };

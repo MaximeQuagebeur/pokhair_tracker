@@ -1,6 +1,6 @@
 import type { GameType, HandRecord, Room, TournamentRecord } from './types';
 
-export type DateRange = 'all' | 'today' | 'yesterday' | '7d' | 'month' | 'year' | 'custom';
+export type DateRange = 'all' | 'today' | 'yesterday' | '24h' | '48h' | '7d' | '30d' | '90d' | 'month' | 'lastMonth' | 'year' | 'custom';
 export type GameFilter = 'all' | GameType;
 export type RoomFilter = 'all' | Room;
 
@@ -51,8 +51,13 @@ export const DATE_OPTIONS: FilterOption<DateRange>[] = [
   { value: 'all', label: 'Toutes les dates' },
   { value: 'today', label: "Aujourd'hui" },
   { value: 'yesterday', label: 'Hier' },
+  { value: '24h', label: 'Dernières 24 h' },
+  { value: '48h', label: 'Dernières 48 h' },
   { value: '7d', label: '7 derniers jours' },
+  { value: '30d', label: '30 derniers jours' },
+  { value: '90d', label: '90 derniers jours' },
   { value: 'month', label: 'Ce mois-ci' },
+  { value: 'lastMonth', label: 'Mois dernier' },
   { value: 'year', label: 'Cette année' },
   { value: 'custom', label: 'Personnalisée' },
 ];
@@ -63,6 +68,8 @@ export const GAME_OPTIONS: FilterOption<GameFilter>[] = [
   { value: 'tournament', label: 'Tournoi', short: 'Tournois' },
   { value: 'expresso', label: 'Expresso' },
 ];
+
+const DAY_MS = 86_400_000;
 
 /** [start, end) in epoch ms, using the local timezone. `from` / `to` (`YYYY-MM-DD`) bound the custom range. */
 export function dateBounds(range: DateRange, now: Date, from = '', to = ''): [number, number] {
@@ -78,8 +85,18 @@ export function dateBounds(range: DateRange, now: Date, from = '', to = ''): [nu
       return [new Date(y, m, d).getTime(), Infinity];
     case 'yesterday':
       return [new Date(y, m, d - 1).getTime(), new Date(y, m, d).getTime()];
+    case '24h':
+      return [now.getTime() - DAY_MS, Infinity];
+    case '48h':
+      return [now.getTime() - 2 * DAY_MS, Infinity];
     case '7d':
       return [new Date(y, m, d - 6).getTime(), Infinity];
+    case '30d':
+      return [new Date(y, m, d - 29).getTime(), Infinity];
+    case '90d':
+      return [new Date(y, m, d - 89).getTime(), Infinity];
+    case 'lastMonth':
+      return [new Date(y, m - 1, 1).getTime(), new Date(y, m, 1).getTime()];
     case 'month':
       return [new Date(y, m, 1).getTime(), Infinity];
     case 'year':

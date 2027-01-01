@@ -4,13 +4,16 @@ import {
   DEFAULT_SCOPE,
   lastHands,
   matchesRoom,
+  roomOf,
   type DateRange,
   type FilterOption,
   type GameFilter,
   type RoomFilter,
   type ScopeFilters,
 } from './filters';
+import { parsePlayerKey } from './players';
 import { POSITIONS } from './positions';
+import { isCashHand } from './stats';
 import type { EndStreet, HandRecord, Position } from './types';
 
 export type ResultFilter = 'all' | 'won' | 'lost';
@@ -20,6 +23,14 @@ export type PotFilter = 'all' | 'small' | 'medium' | 'large';
 export type PlayersFilter = 'all' | 'headsUp' | 'multiway';
 export type SortKey = 'date' | 'net' | 'netBB';
 export type SortDir = 'asc' | 'desc';
+
+/** Cash game hands from the first to the last one of a session (or of the sessions of a day, month or year). */
+export interface SessionFilter {
+  /** Epoch ms, both included. */
+  start: number;
+  end: number;
+  label: string;
+}
 
 export interface HandSearchFilters {
   /** Global room selection (useRoomStore); undefined = all rooms. */
@@ -34,10 +45,12 @@ export interface HandSearchFilters {
   players: PlayersFilter;
   /** `all`, `none` (hands without any tag) or the id of a hand tag. */
   tag: string;
+  /** Directory key of a player dealt in, null = anyone. */
+  opponent: string | null;
+  /** Set from the sessions table. "Last N hands" is then left out, as it is there. */
+  session: SessionFilter | null;
   /** Starting hand classes ("AA", "AKs", "T9o"); empty = every hand. */
   startingHands: string[];
-  /** Free text: hand ID, starting hand ("AKs", "AK"), player or table name. */
-  query: string;
   /** Only the N most recent matching hands (0 = all). */
   lastN: number;
   date: DateRange;
@@ -59,8 +72,9 @@ export const DEFAULT_HAND_FILTERS: HandOnlyFilters = {
   pot: 'all',
   players: 'all',
   tag: 'all',
+  opponent: null,
+  session: null,
   startingHands: [],
-  query: '',
   sortKey: 'date',
   sortDir: 'desc',
 };
@@ -174,37 +188,19 @@ export interface SearchContext {
   keepId?: string | null;
 }
 
-/** Free-text search: starting hand ("AKs", or "AK" for both suits), player or table name. */
-function matchesQuery(h: HandRecord, query: string) {
-  if (!query) return true;
-  const cls = (handClass(h.heroCards) ?? '').toLowerCase();
-  if (cls && (cls === query || (query.length >= 2 && cls.startsWith(query)))) return true;
-  return (
-    h.table.toLowerCase().includes(query) ||
-    h.hero.toLowerCase().includes(query) ||
-    (h.opponents ?? []).some((o) => o.name.toLowerCase().includes(query))
-  );
-}
-
 export function searchHands(
   hands: HandRecord[],
   f: HandSearchFilters,
   { now = new Date(), tagsByHand, keepId }: SearchContext = {},
 ): HandRecord[] {
-  const query = f.query.trim().toLowerCase().replace(/^#/, '');
-  // A hand ID (6+ characters) is looked up in every hand, whatever the other filters.
-  if (query.length >= 6 && hands.some((h) => h.id.toLowerCase().includes(query))) {
-    return sortHands(
-      hands.filter((h) => h.id.toLowerCase().includes(query)),
-      f,
-    );
-  }
   const [start, end] = dateBounds(f.date, now, f.from, f.to);
   const range = f.startingHands.length ? new Set(f.startingHands) : null;
+  const opponent = f.opponent ? parsePlayerKey(f.opponent) : null;
   const matching = hands.filter(
     (h) =>
       h.timestamp >= start &&
       h.timestamp < end &&
+      (!f.session || (isCashHand(h) && h.timestamp >= f.session.start && h.timestamp <= f.session.end)) &&
       matchesRoom(h, f.room) &&
       (f.game === 'all' || h.gameType === f.game) &&
       (f.limit === 'all' || h.limit === f.limit) &&
@@ -215,10 +211,10 @@ export function searchHands(
       matchesPot(h, f.pot) &&
       matchesPlayers(h, f.players) &&
       matchesTag(h, f.tag, tagsByHand) &&
-      (!range || range.has(handClass(h.heroCards) ?? '')) &&
-      matchesQuery(h, query),
+      (!opponent || (roomOf(h) === opponent.room && !!h.opponents?.some((o) => o.name === opponent.name))) &&
+      (!range || range.has(handClass(h.heroCards) ?? '')),
   );
-  const found = lastHands(matching, f.lastN);
+  const found = lastHands(matching, f.session ? 0 : f.lastN);
   const kept = keepId && !found.some((h) => h.id === keepId) ? hands.find((h) => h.id === keepId) : undefined;
   return sortHands(kept ? [...found, kept] : found, f);
 }

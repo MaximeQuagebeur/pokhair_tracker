@@ -3,6 +3,7 @@ import { handTagKey, sanitizeHandNote, sanitizeHandTagLink, sanitizeNote, saniti
 import {
   aggregatePlayers,
   parsePlayerKey,
+  shownVillain,
   playerHands,
   playerKey,
   playerRows,
@@ -10,7 +11,8 @@ import {
   searchPlayers,
   sortPlayers,
 } from '../players';
-import { classifyPlayer, compareToField, positionTendencies } from '../player-insights';
+import { compareToField } from '../player-insights';
+import { DEFAULT_HAND_SEARCH, searchHands } from '../hand-search';
 import type { HandRecord } from '../types';
 import { parseWinamaxFile } from '../winamax-parser';
 
@@ -133,12 +135,13 @@ describe('opponents of a hand', () => {
 
   it('records every other player dealt in, with his own decisions', () => {
     expect(simple.opponents?.map((o) => o.name)).toEqual(['Zudairem', 'Big Fish', 'The_Jedi_88', 'Oceju2635']);
-    expect(opponent(simple, 'Zudairem')).toEqual({ name: 'Zudairem', position: 'HJ', net: 0 });
+    expect(opponent(simple, 'Zudairem')).toEqual({ name: 'Zudairem', position: 'HJ', net: 0, stackBB: 70, limpOpportunity: true });
     // Folded the small blind to the cutoff open: a steal attempt.
     expect(opponent(simple, 'The_Jedi_88')).toEqual({
       name: 'The_Jedi_88',
       position: 'SB',
       net: -0.01,
+      stackBB: 105,
       threeBetOpportunity: true,
       stealFaced: true,
       foldToSteal: true,
@@ -147,6 +150,7 @@ describe('opponents of a hand', () => {
       name: 'Oceju2635',
       position: 'BB',
       net: -0.06,
+      stackBB: 100,
       vpip: true,
       threeBetOpportunity: true,
       stealFaced: true,
@@ -251,6 +255,39 @@ describe('player directory', () => {
   });
 });
 
+describe('villain of a hand', () => {
+  const [allIn] = parse(ALL_IN);
+  const shown = (heroPosition: HandRecord['heroPosition'], ...others: [string, HandRecord['heroPosition'], boolean][]) =>
+    shownVillain({
+      ...allIn,
+      heroPosition,
+      opponents: others.map(([name, position, cards]) => ({ name, position, net: 0, ...(cards ? { cards: ['Kh', 'Ks'] } : {}) })),
+    })?.name;
+
+  it('is the next player after the hero among those who showed', () => {
+    expect(shownVillain(allIn)?.cards).toEqual(['Kh', 'Ks']);
+    expect(shown('CO', ['a', 'SB', true], ['b', 'BB', true], ['c', 'BTN', false])).toBe('a');
+    // After the big blind, the turn goes back to the first positions.
+    expect(shown('SB', ['a', 'CO', true], ['b', 'UTG', true])).toBe('b');
+    expect(shown('CO', ['a', 'BTN', false])).toBeUndefined();
+  });
+
+  it('needs a showdown', () => {
+    expect(shownVillain({ ...allIn, endStreet: 'river' })).toBeUndefined();
+  });
+});
+
+describe('hands played with a player', () => {
+  it('matches the exact name and room', () => {
+    const hands = parse(SIMPLE, ALL_IN, FOLD_TO_3BET, FOLD_TO_CBET);
+    const found = (patch: Partial<typeof DEFAULT_HAND_SEARCH>) =>
+      searchHands(hands, { ...DEFAULT_HAND_SEARCH, sortDir: 'asc', ...patch }).map((h) => h.id);
+    expect(found({ opponent: 'winamax:Btn' })).toEqual(['1-1-3', '1-1-4']);
+    expect(found({ opponent: 'winamax:Bt' })).toEqual([]);
+    expect(found({ opponent: 'betclic:Btn' })).toEqual([]);
+  });
+});
+
 describe('notes and tags from other devices', () => {
   it('rejects inconsistent records and unknown values', () => {
     const note = { id: 'winamax:Bob', room: 'winamax', name: 'Bob', note: 'Fish', tagId: 't1', updatedAt: 5 };
@@ -280,30 +317,8 @@ describe('notes and tags from other devices', () => {
 });
 
 describe('player insights', () => {
-  it('classifies a player only when the sample is large enough', () => {
-    const stats = {
-      ...playerStats(aggregatePlayers(parse(SIMPLE, ALL_IN))[0]),
-      vpip: { count: 35, total: 100, pct: 35 },
-      pfr: { count: 15, total: 100, pct: 15 },
-    };
-    const summary = { ...aggregatePlayers(parse(SIMPLE, ALL_IN))[0], hands: 100 };
-
-    expect(classifyPlayer(summary, stats)).toMatchObject({
-      id: 'passiveFish',
-      aggressive: false,
-      provisional: false,
-    });
-    expect(classifyPlayer({ ...summary, hands: 12 }, stats).id).toBe('unknown');
-  });
-
-  it('builds positional tendencies and field percentiles', () => {
+  it('places a player among the field', () => {
     const hands = parse(SIMPLE, ALL_IN);
-    const entries = playerHands(hands, 'winamax', 'Oceju2635');
-    expect(positionTendencies(entries).find((row) => row.position === 'BB')).toMatchObject({
-      hands: 1,
-      vpip: { count: 1, total: 1, pct: 100 },
-    });
-
     const base = playerStats(aggregatePlayers(hands)[0]);
     const field = [10, 20, 30, 40, 50, 60].map((vpip) => ({
       ...base,

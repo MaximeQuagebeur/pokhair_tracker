@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Check, Plus, Settings2, Tag } from 'lucide-react';
 import { HandTagForm, HandTagList, tagEditorTitle, type TagTarget } from '@/components/players/tag-dialogs';
 import { TagPill } from '@/components/players/tag-pill';
+import { TagGlyph } from '@/components/filters/hand-filters';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { useHandTagging } from '@/hooks/use-hand-tags';
@@ -111,8 +112,28 @@ export function HandTagsDialog({ handId, onClose }: { handId: string; onClose: (
   );
 }
 
-/** Replayer header control: the hand's tags and a button opening the tag dialog. */
-export function HandTagsControl({ handId, compact }: { handId: string; compact?: boolean }) {
+/** Tags of a hand on one line, filling the room left in a toolbar: with their names when they fit, else their icons. */
+export function AttachedTags({ tags }: { tags: readonly HandTag[] }) {
+  const single = tags.length === 1;
+  return (
+    <span className="min-w-[46px] flex-1 [container-type:inline-size]" title={tags.map((t) => t.name).join(', ')}>
+      <span className={cn('hidden items-center gap-1', single ? '[@container(min-width:96px)]:flex' : '[@container(min-width:170px)]:flex')}>
+        {tags.slice(0, 2).map((t) => (
+          <TagPill key={t.id} tag={t} className="min-w-0 !shrink" />
+        ))}
+        {tags.length > 2 && <span className="shrink-0 text-caption font-semibold text-muted-foreground">+{tags.length - 2}</span>}
+      </span>
+      <span className={cn('flex items-center gap-1 overflow-hidden', single ? '[@container(min-width:96px)]:hidden' : '[@container(min-width:170px)]:hidden')}>
+        {tags.map((t) => (
+          <TagGlyph key={t.id} tag={t} />
+        ))}
+      </span>
+    </span>
+  );
+}
+
+/** Replayer control: the hand's tags (unless `buttonOnly`) and a button opening the tag dialog. */
+export function HandTagsControl({ handId, compact, buttonOnly }: { handId: string; compact?: boolean; buttonOnly?: boolean }) {
   const { byId, idsByHand } = useHandTagging();
   const [open, setOpen] = useState(false);
   const tags = (idsByHand.get(handId) ?? []).flatMap((id) => byId.get(id) ?? []);
@@ -138,7 +159,7 @@ export function HandTagsControl({ handId, compact }: { handId: string; compact?:
         </button>
       ) : (
         <>
-          {tags.length > 0 && <HandTagPills tags={tags} max={3} />}
+          {tags.length > 0 && !buttonOnly && <HandTagPills tags={tags} max={3} />}
           <Button variant="gray" size="sm" onClick={() => setOpen(true)} title="Taguer cette main">
             <Tag />
             {tags.length ? 'Tags' : 'Taguer'}

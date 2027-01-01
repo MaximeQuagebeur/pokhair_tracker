@@ -1,11 +1,13 @@
 'use client';
 
 import { useMemo, useState, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
 import { ChevronDown, ChevronUp, Table2 } from 'lucide-react';
 import { INFO } from '@/components/dashboard/stat-cards';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PopUpButton } from '@/components/ui/popover';
+import { Segmented } from '@/components/ui/segmented';
 import { FloatingTip } from '@/components/ui/tooltip';
 import { isCashHand, type DashboardStats } from '@/lib/poker/stats';
 import {
@@ -15,10 +17,13 @@ import {
   stakeRows,
   totalRow,
   type GroupRow,
+  type SessionGrouping,
   type SessionRow,
 } from '@/lib/poker/tables';
 import type { HandRecord } from '@/lib/poker/types';
-import { cn, formatAmount, formatNumber, signed, toneClass } from '@/lib/utils';
+import { cn, formatAmount, formatDuration, formatNumber, signed, toneClass } from '@/lib/utils';
+import { useDashboardStore } from '@/stores/useDashboardStore';
+import { useHandFilterStore } from '@/stores/useHandFilterStore';
 
 const startFormat = new Intl.DateTimeFormat('fr-FR', {
   day: '2-digit',
@@ -29,14 +34,6 @@ const startFormat = new Intl.DateTimeFormat('fr-FR', {
 });
 const timeFormat = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' });
 const sameDay = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString();
-
-function formatDuration(ms: number) {
-  const minutes = Math.round(ms / 60_000);
-  if (ms <= 0) return '—';
-  if (minutes < 1) return '< 1 min';
-  const hours = Math.floor(minutes / 60);
-  return hours ? `${hours} h ${String(minutes % 60).padStart(2, '0')}` : `${minutes} min`;
-}
 
 interface Column<R> {
   key: string;
@@ -57,9 +54,13 @@ interface StatsTableProps<R extends { key: string }> {
   /** Pinned under the sorted rows. */
   total?: R | null;
   initialSort: { key: string; dir: SortDir };
+  /** Makes the rows lead somewhere (the total excepted). */
+  onOpen?: (row: R) => void;
+  /** What opening a row does, for its tooltip. */
+  openTitle?: string;
 }
 
-function StatsTable<R extends { key: string }>({ columns, rows, total, initialSort }: StatsTableProps<R>) {
+function StatsTable<R extends { key: string }>({ columns, rows, total, initialSort, onOpen, openTitle }: StatsTableProps<R>) {
   const [sort, setSort] = useState(initialSort);
   const sorted = useMemo(() => {
     const column = columns.find((c) => c.key === sort.key);
@@ -115,10 +116,22 @@ function StatsTable<R extends { key: string }>({ columns, rows, total, initialSo
         </thead>
         <tbody>
           {sorted.map((row) => (
-            <tr key={row.key} className="group/row border-b last:border-0 hover:bg-fill-quaternary">
+            <tr
+              key={row.key}
+              onClick={onOpen && (() => onOpen(row))}
+              title={onOpen && openTitle}
+              className={cn('group/row border-b last:border-0 hover:bg-fill-quaternary', onOpen && 'cursor-pointer')}
+            >
               {columns.map((c, i) => (
                 <td key={c.key} className={cn(cellClass(c, i), i === 0 && 'group-hover/row:shadow-[inset_0_0_0_100vmax_var(--fill-quaternary)]')}>
-                  {c.cell(row)}
+                  {/* The click bubbles to the row: the button is there for the keyboard. */}
+                  {onOpen && i === 0 ? (
+                    <button type="button" className="rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
+                      {c.cell(row)}
+                    </button>
+                  ) : (
+                    c.cell(row)
+                  )}
                 </td>
               ))}
             </tr>
@@ -199,7 +212,30 @@ const habitColumns = <R extends WithStats>(): Column<R>[] => [
   ratioColumn('wsd', 'W$SD'),
 ];
 
-const SESSION_COLUMNS: Column<SessionRow>[] = [
+const dayMonth = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
+const dayMonthYear = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+const monthYear = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' });
+const DAY_MS = 86_400_000;
+const capitalize = (text: string) => text[0].toUpperCase() + text.slice(1);
+
+function periodLabel(time: number, grouping: Exclude<SessionGrouping, 'session'>) {
+  const now = new Date();
+  if (grouping === 'year') return String(new Date(time).getFullYear());
+  if (grouping === 'month') return capitalize(monthYear.format(time));
+  if (sameDay(time, now.getTime())) return 'Aujourd’hui';
+  if (sameDay(time, now.getTime() - DAY_MS)) return 'Hier';
+  return capitalize((new Date(time).getFullYear() === now.getFullYear() ? dayMonth : dayMonthYear).format(time));
+}
+
+const PERIOD_NAMES = { day: 'Jour', month: 'Mois', year: 'Année' };
+const GROUPING_OPTIONS: readonly { value: SessionGrouping; label: string }[] = [
+  { value: 'session', label: 'Session' },
+  { value: 'day', label: 'Jour' },
+  { value: 'month', label: 'Mois' },
+  { value: 'year', label: 'Année' },
+];
+
+const sessionDateColumns: Column<SessionRow>[] = [
   {
     key: 'start',
     label: 'Début',
@@ -216,24 +252,69 @@ const SESSION_COLUMNS: Column<SessionRow>[] = [
     cell: (r) => (r.key === 'total' ? '' : sameDay(r.start, r.end) ? timeFormat.format(r.end) : startFormat.format(r.end)),
     sortValue: (r) => r.end,
   },
+];
+const periodColumns = (grouping: Exclude<SessionGrouping, 'session'>): Column<SessionRow>[] => [
+  {
+    key: 'start',
+    label: PERIOD_NAMES[grouping],
+    info: 'Une session commencée avant minuit compte en entier pour ce jour-là.',
+    text: true,
+    cell: (r) => <span className="font-medium">{r.key === 'total' ? 'Total' : periodLabel(r.start, grouping)}</span>,
+    sortValue: (r) => r.start,
+  },
+  {
+    key: 'sessions',
+    label: 'Sessions',
+    info: 'Nombre de sessions commencées sur la période.',
+    cell: (r) => r.sessions.toLocaleString('fr-FR'),
+    sortValue: (r) => r.sessions,
+  },
+];
+const sessionFigures: Column<SessionRow>[] = [
   {
     key: 'duration',
     label: 'Durée',
-    info: 'Temps entre la première et la dernière main de la session. Sur la ligne Total : temps de jeu, pauses exclues.',
+    info: 'Temps entre la première et la dernière main de chaque session, pauses entre les sessions exclues.',
     cell: (r) => formatDuration(r.durationMs),
     sortValue: (r) => r.durationMs,
   },
   handsColumn<SessionRow>(),
   ...resultColumns<SessionRow>(),
   {
-    key: 'bbPerHour',
-    label: 'bb/h',
-    info: 'Gain moyen en big blinds par heure de jeu, entre la première et la dernière main de la session.',
-    cell: (r) => <span className={toneClass(r.bbPerHour)}>{formatNumber(r.bbPerHour, 1)}</span>,
-    sortValue: (r) => r.bbPerHour,
+    key: 'netEv',
+    label: 'Net EV',
+    info: 'Gains attendus : le résultat des all-in avant la river est remplacé par votre équité dans le pot.',
+    cell: (r) => (
+      <div className={toneClass(r.stats.ev)}>
+        {signed(formatAmount(r.stats.ev, 'eur'), r.stats.ev)}
+        <div className="text-caption font-normal opacity-80">{signed(formatNumber(r.stats.evBB, 1, ' bb'), r.stats.evBB)}</div>
+      </div>
+    ),
+    sortValue: (r) => r.stats.ev,
+  },
+  {
+    key: 'netPerHour',
+    label: 'Net / h',
+    info: 'Gain moyen par heure de jeu, en € et en big blinds en dessous.',
+    cell: (r) =>
+      r.netPerHour === null ? (
+        '—'
+      ) : (
+        <div className={toneClass(r.netPerHour)}>
+          {signed(formatAmount(r.netPerHour, 'eur'), r.netPerHour)}
+          <div className="text-caption font-normal opacity-80">{signed(formatNumber(r.bbPerHour, 1, ' bb'), r.bbPerHour ?? 0)}</div>
+        </div>
+      ),
+    sortValue: (r) => r.netPerHour,
   },
   ...habitColumns<SessionRow>(),
 ];
+const SESSION_COLUMNS: Record<SessionGrouping, Column<SessionRow>[]> = {
+  session: [...sessionDateColumns, ...sessionFigures],
+  day: [...periodColumns('day'), ...sessionFigures],
+  month: [...periodColumns('month'), ...sessionFigures],
+  year: [...periodColumns('year'), ...sessionFigures],
+};
 
 const groupColumns = (label: string, info: string): Column<GroupRow>[] => [
   { key: 'label', label, info, text: true, cell: (r) => r.label, sortValue: (r) => r.order },
@@ -244,14 +325,18 @@ const groupColumns = (label: string, info: string): Column<GroupRow>[] => [
 const POSITION_COLUMNS = groupColumns('Position', 'Place à la table, dans l’ordre de parole préflop.');
 const STAKE_COLUMNS = groupColumns('Stake', 'Limite, blindes et taille de la table, des plus petites limites aux plus grandes.');
 
-function TableCard({ title, description, actions, children }: { title: string; description?: string; actions?: ReactNode; children: ReactNode }) {
+export type TableView = 'sessions' | 'positions' | 'stakes';
+export const TABLE_VIEWS: readonly { value: TableView; label: string }[] = [
+  { value: 'sessions', label: 'Sessions' },
+  { value: 'positions', label: 'Positions' },
+  { value: 'stakes', label: 'Stakes' },
+];
+
+function TableCard({ description, actions, children }: { description: string; actions?: ReactNode; children: ReactNode }) {
   return (
     <Card className="overflow-hidden">
-      <div className="flex flex-wrap items-start justify-between gap-3 px-5 pb-3 pt-4 max-md:px-4">
-        <div className="min-w-0">
-          <h2 className="text-headline">{title}</h2>
-          {description && <p className="mt-0.5 text-footnote text-muted-foreground">{description}</p>}
-        </div>
+      <div className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-2.5 max-md:px-4">
+        <p className="min-w-0 text-footnote text-muted-foreground">{description}</p>
         {actions}
       </div>
       <div className="border-t pb-1">{children}</div>
@@ -259,21 +344,60 @@ function TableCard({ title, description, actions, children }: { title: string; d
   );
 }
 
-interface StatsTablesProps {
-  /** Hands of the dashboard filters (only the cash game ones are tabulated). */
-  hands: HandRecord[];
-  sessionGap: number;
-  onSessionGapChange: (minutes: number) => void;
+function SessionsTable({ cash }: { cash: HandRecord[] }) {
+  const { sessionGap, setSessionGap, sessionGrouping: grouping, setSessionGrouping } = useDashboardStore();
+  const sessions = useMemo(() => buildSessions(cash, sessionGap, grouping), [cash, sessionGap, grouping]);
+  const played = sessions.total?.sessions ?? 0;
+  const router = useRouter();
+  /** The hand history on the hands of a row. The shared filters stay: they already chose the hands of this table. */
+  const openHands = ({ start, end }: SessionRow) => {
+    const { resetFilters, setFilter, selectHand } = useHandFilterStore.getState();
+    resetFilters();
+    setFilter('session', {
+      start,
+      end,
+      label: grouping === 'session' ? `${startFormat.format(start)} → ${(sameDay(start, end) ? timeFormat : startFormat).format(end)}` : periodLabel(start, grouping),
+    });
+    selectHand(null);
+    router.push('/hands/');
+  };
+  return (
+    <TableCard
+      description={`${played.toLocaleString('fr-FR')} session${played > 1 ? 's' : ''} · une pause de plus de ${sessionGap >= 60 ? `${sessionGap / 60} h` : `${sessionGap} min`} sépare deux sessions`}
+      actions={
+        <div className="flex flex-wrap items-center gap-2">
+          <Segmented aria-label="Regrouper par" size="sm" value={grouping} options={GROUPING_OPTIONS} onChange={setSessionGrouping} />
+          <PopUpButton
+            label="Pause entre deux sessions"
+            prefix="Pause"
+            size="sm"
+            align="end"
+            value={String(sessionGap)}
+            options={SESSION_GAP_OPTIONS}
+            onChange={(v) => setSessionGap(Number(v))}
+          />
+        </div>
+      }
+    >
+      <StatsTable key={grouping} columns={SESSION_COLUMNS[grouping]} rows={sessions.rows} total={sessions.total} initialSort={{ key: 'start', dir: 'desc' }} onOpen={openHands} openTitle="Voir les mains" />
+    </TableCard>
+  );
 }
 
-/** Sessions, positions and stakes as tables, for the hands selected by the dashboard filters. */
-export function StatsTables({ hands, sessionGap, onSessionGapChange }: StatsTablesProps) {
-  const cash = useMemo(() => hands.filter(isCashHand), [hands]);
-  const sessions = useMemo(() => buildSessions(cash, sessionGap), [cash, sessionGap]);
-  const positions = useMemo(() => positionRows(cash), [cash]);
-  const stakes = useMemo(() => stakeRows(cash), [cash]);
+function GroupTable({ cash, view }: { cash: HandRecord[]; view: 'positions' | 'stakes' }) {
+  const byPosition = view === 'positions';
+  const rows = useMemo(() => (byPosition ? positionRows(cash) : stakeRows(cash)), [cash, byPosition]);
   const total = useMemo(() => totalRow(cash), [cash]);
+  return (
+    <TableCard description={byPosition ? 'Vos résultats et vos stats selon votre place à la table' : 'Une ligne par limite et par taille de table'}>
+      <StatsTable key={view} columns={byPosition ? POSITION_COLUMNS : STAKE_COLUMNS} rows={rows} total={total} initialSort={{ key: 'label', dir: 'asc' }} />
+    </TableCard>
+  );
+}
 
+/** Sessions, positions or stakes as a table. `hands`: hands of the scope filters (only the cash game ones are tabulated). */
+export function StatsTables({ hands, view }: { hands: HandRecord[]; view: TableView }) {
+  const cash = useMemo(() => hands.filter(isCashHand), [hands]);
   if (!cash.length) {
     return (
       <Card>
@@ -285,33 +409,5 @@ export function StatsTables({ hands, sessionGap, onSessionGapChange }: StatsTabl
       </Card>
     );
   }
-
-  const count = (n: number, word: string) => `${n.toLocaleString('fr-FR')} ${word}${n > 1 ? 's' : ''}`;
-  return (
-    <div className="flex flex-col gap-4">
-      <TableCard
-        title="Sessions"
-        description={`${count(sessions.rows.length, 'session')} · une pause de plus de ${sessionGap >= 60 ? `${sessionGap / 60} h` : `${sessionGap} min`} sépare deux sessions`}
-        actions={
-          <PopUpButton
-            label="Pause entre deux sessions"
-            prefix="Pause"
-            size="sm"
-            align="end"
-            value={String(sessionGap)}
-            options={SESSION_GAP_OPTIONS}
-            onChange={(v) => onSessionGapChange(Number(v))}
-          />
-        }
-      >
-        <StatsTable columns={SESSION_COLUMNS} rows={sessions.rows} total={sessions.total} initialSort={{ key: 'start', dir: 'desc' }} />
-      </TableCard>
-      <TableCard title="Positions" description="Vos résultats et vos stats selon votre place à la table">
-        <StatsTable columns={POSITION_COLUMNS} rows={positions} total={total} initialSort={{ key: 'label', dir: 'asc' }} />
-      </TableCard>
-      <TableCard title="Stakes" description="Une ligne par limite et par taille de table">
-        <StatsTable columns={STAKE_COLUMNS} rows={stakes} total={total} initialSort={{ key: 'label', dir: 'asc' }} />
-      </TableCard>
-    </div>
-  );
+  return view === 'sessions' ? <SessionsTable cash={cash} /> : <GroupTable cash={cash} view={view} />;
 }

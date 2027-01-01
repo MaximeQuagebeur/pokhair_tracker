@@ -16,6 +16,8 @@ interface HandFilterState {
   revealCards: boolean;
   /** Hides results (net, winnings) to review a hand without bias. */
   hideResults: boolean;
+  /** Blurs the action log, to think about a hand or share it without its course. */
+  hideLog: boolean;
   /** Delay between two steps in autoplay, in ms. */
   replaySpeed: number;
   setFilter: <K extends keyof HandOnlyFilters>(key: K, value: HandOnlyFilters[K]) => void;
@@ -27,6 +29,7 @@ interface HandFilterState {
   toggleSound: () => void;
   toggleRevealCards: () => void;
   toggleHideResults: () => void;
+  toggleHideLog: () => void;
   setReplaySpeed: (ms: number) => void;
 }
 
@@ -40,6 +43,7 @@ export const useHandFilterStore = create<HandFilterState>()(
       soundOn: true,
       revealCards: false,
       hideResults: false,
+      hideLog: false,
       replaySpeed: 1100,
       setFilter: (key, value) => set((s) => ({ filters: { ...s.filters, [key]: value } })),
       resetFilters: () => set({ filters: DEFAULT_HAND_FILTERS }),
@@ -49,6 +53,7 @@ export const useHandFilterStore = create<HandFilterState>()(
       toggleSound: () => set((s) => ({ soundOn: !s.soundOn })),
       toggleRevealCards: () => set((s) => ({ revealCards: !s.revealCards })),
       toggleHideResults: () => set((s) => ({ hideResults: !s.hideResults })),
+      toggleHideLog: () => set((s) => ({ hideLog: !s.hideLog })),
       setReplaySpeed: (replaySpeed) => set({ replaySpeed }),
     }),
     // Replayer display options survive sessions; rehydrated on mount (StoreHydration).

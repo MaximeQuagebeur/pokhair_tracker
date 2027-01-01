@@ -23,23 +23,55 @@ export interface GroupRow {
   stats: DashboardStats;
 }
 
+/** Size of the rows of the sessions table. */
+export type SessionGrouping = 'session' | 'day' | 'month' | 'year';
+
+/** One session, or the sessions started the same day / month / year. */
 export interface SessionRow {
   key: string;
   /** Epoch ms of the first / last hand. */
   start: number;
   end: number;
-  /** end - start: 0 for a one-hand session. */
+  /** Time played, breaks between sessions excluded: 0 for a one-hand session. */
   durationMs: number;
-  /** Cash net in big blinds per hour of play (null when the duration is unknown). */
+  sessions: number;
+  /** Distinct tables. */
+  tables: number;
+  /** Per hour of play (null when the duration is unknown). */
   bbPerHour: number | null;
+  netPerHour: number | null;
+  handsPerHour: number | null;
   stats: DashboardStats;
 }
 
-const bbPerHour = (netBB: number, durationMs: number) => (durationMs > 0 ? netBB / (durationMs / HOUR_MS) : null);
+const perHour = (value: number, durationMs: number) => (durationMs > 0 ? value / (durationMs / HOUR_MS) : null);
 
-function sessionRow(key: string, start: number, end: number, durationMs: number, hands: HandRecord[]): SessionRow {
+const sessionDuration = (session: HandRecord[]) => session[session.length - 1].timestamp - session[0].timestamp;
+
+/** Row of one or several chronological sessions. */
+function sessionRow(key: string, sessions: HandRecord[][]): SessionRow {
+  const hands = sessions.flat();
   const stats = computeStats(hands);
-  return { key, start, end, durationMs, bbPerHour: bbPerHour(stats.netBB, durationMs), stats };
+  const durationMs = sessions.reduce((sum, session) => sum + sessionDuration(session), 0);
+  return {
+    key,
+    start: hands[0].timestamp,
+    end: hands[hands.length - 1].timestamp,
+    durationMs,
+    sessions: sessions.length,
+    tables: new Set(hands.map((h) => h.table)).size,
+    bbPerHour: perHour(stats.netBB, durationMs),
+    netPerHour: perHour(stats.net, durationMs),
+    handsPerHour: perHour(stats.hands, durationMs),
+    stats,
+  };
+}
+
+/** Local day, month or year of a date. */
+function periodKey(time: number, grouping: Exclude<SessionGrouping, 'session'>) {
+  const date = new Date(time);
+  const parts = [date.getFullYear(), date.getMonth() + 1, date.getDate()];
+  return parts.slice(0, { year: 1, month: 2, day: 3 }[grouping]).join('-');
 }
 
 export interface SessionTable {
@@ -49,8 +81,11 @@ export interface SessionTable {
   total: SessionRow | null;
 }
 
-/** A session ends when no hand was dealt for more than `gapMinutes`. */
-export function buildSessions(hands: HandRecord[], gapMinutes = DEFAULT_SESSION_GAP): SessionTable {
+/**
+ * A session ends when no hand was dealt for more than `gapMinutes`. Grouped by period, a session belongs to the one
+ * it started in, even when it goes past midnight.
+ */
+export function buildSessions(hands: HandRecord[], gapMinutes = DEFAULT_SESSION_GAP, grouping: SessionGrouping = 'session'): SessionTable {
   const cash = hands.filter(isCashHand).sort((a, b) => a.timestamp - b.timestamp || a.id.localeCompare(b.id));
   const groups: HandRecord[][] = [];
   for (const hand of cash) {
@@ -58,14 +93,35 @@ export function buildSessions(hands: HandRecord[], gapMinutes = DEFAULT_SESSION_
     if (current && hand.timestamp - current[current.length - 1].timestamp <= gapMinutes * MINUTE_MS) current.push(hand);
     else groups.push([hand]);
   }
-  const rows = groups.map((group) => {
+  if (!groups.length) return { rows: [], total: null };
+  const periods = new Map<string, HandRecord[][]>();
+  for (const group of groups) {
     const start = group[0].timestamp;
-    const end = group[group.length - 1].timestamp;
-    return sessionRow(String(start), start, end, end - start, group);
-  });
-  if (!rows.length) return { rows, total: null };
-  const played = rows.reduce((sum, r) => sum + r.durationMs, 0);
-  return { rows, total: sessionRow('total', rows[0].start, rows[rows.length - 1].end, played, cash) };
+    const key = grouping === 'session' ? String(start) : periodKey(start, grouping);
+    const period = periods.get(key);
+    if (period) period.push(group);
+    else periods.set(key, [group]);
+  }
+  return { rows: [...periods].map(([key, sessions]) => sessionRow(key, sessions)), total: sessionRow('total', groups) };
+}
+
+export interface SessionRecords {
+  best: SessionRow | null;
+  /** Longest run of winning sessions. */
+  winStreak: number;
+}
+
+/** `rows`: one per session, chronological. */
+export function sessionRecords(rows: SessionRow[]): SessionRecords {
+  let best: SessionRow | null = null;
+  let streak = 0;
+  let winStreak = 0;
+  for (const row of rows) {
+    if (row.stats.net > (best?.stats.net ?? 0)) best = row;
+    streak = row.stats.net > 0 ? streak + 1 : 0;
+    winStreak = Math.max(winStreak, streak);
+  }
+  return { best, winStreak };
 }
 
 function groupBy(hands: HandRecord[], keyOf: (hand: HandRecord) => string): Map<string, HandRecord[]> {

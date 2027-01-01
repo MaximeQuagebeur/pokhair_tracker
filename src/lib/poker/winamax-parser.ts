@@ -11,7 +11,7 @@ const HEADER_RE =
 const TABLE_RE = /^Table: '(.+?)'/;
 const TABLE_SIZE_RE = /^Table: '.+?' (\d+)-max\b/;
 const BUTTON_RE = /Seat #(\d+) is the button/;
-const SEAT_RE = /^Seat (\d+): (.+) \([\d.,]+\s*€?[^)]*\)$/;
+const SEAT_RE = /^Seat (\d+): (.+) \(([\d.,]+)\s*€?[^)]*\)$/;
 const DEALT_RE = /^Dealt to (.+?) \[([^\]]+)\]/;
 const CARDS_GROUP_RE = /\[([^\]]+)\]/g;
 const AMOUNT = '([\\d.,]+)\\s*€?';
@@ -28,6 +28,7 @@ const ACTION_RES: [string, RegExp][] = [
   ['show', /^shows \[([^\]]+)\]/],
   ['collect', new RegExp(`^collected ${AMOUNT}`)],
 ];
+const LINE_LETTERS: Record<string, string> = { fold: 'f', check: 'x', call: 'c', bet: 'b', raise: 'r' };
 const PREFLOP_LETTERS: Record<string, string> = { fold: 'F', check: 'X', call: 'C', raise: 'R' };
 
 export function parseAmount(raw: string): number {
@@ -164,6 +165,8 @@ export function parseHand(block: string, sourceFile = '', room: Room = 'winamax'
   let buttonSeat = 0;
   const seated: string[] = [];
   const seatNumbers = new Map<string, number>();
+  const stacks = new Map<string, number>();
+  const deadBlinds = new Set<string>();
   let smallBlindPlayer: string | undefined;
   let bigBlindPlayer: string | undefined;
   let totalPot: number | null = null;
@@ -197,6 +200,8 @@ export function parseHand(block: string, sourceFile = '', room: Room = 'winamax'
   let heroFoldedPreflop = false;
   let allInBoard: number[] | null = null;
   const opponentTracker = createOpponentTracker();
+  const betSizes: number[] = [];
+  const decisions: { player: string; letter: string }[][] = [[]];
 
   let preflopRaises = 0;
   let lastRaiser = '';
@@ -226,6 +231,7 @@ export function parseHand(block: string, sourceFile = '', room: Room = 'winamax'
     if (next === 'flop') playersInPot ??= [...participants].filter((p) => !folded.has(p)).length;
     if (next === 'flop' || next === 'turn' || next === 'river') {
       streetContrib = new Map();
+      decisions.push([]);
       board = [...line.matchAll(CARDS_GROUP_RE)].flatMap((m) => parseCards(m[1]));
     }
     if (next === 'showdown') hadShowdown = true;
@@ -262,6 +268,7 @@ export function parseHand(block: string, sourceFile = '', room: Room = 'winamax'
       if (seat) {
         seated.push(seat[2]);
         seatNumbers.set(seat[2], +seat[1]);
+        stacks.set(seat[2], parseAmount(seat[3]));
       }
       continue;
     }
@@ -306,6 +313,7 @@ export function parseHand(block: string, sourceFile = '', room: Room = 'winamax'
     if (kind !== 'show' && kind !== 'collect') participants.add(player);
     if (/and is all-in/.test(rest)) allIn.add(player);
     opponentTracker.action(player, kind, street);
+    if (LINE_LETTERS[kind]) decisions[decisions.length - 1].push({ player, letter: LINE_LETTERS[kind] });
 
     if (isHero && street === 'preflop' && ['fold', 'check', 'call', 'raise'].includes(kind)) {
       if (preflopRaises === 1 && lastRaiser !== hero && !stats.threeBetOpportunity) {
@@ -345,6 +353,8 @@ export function parseHand(block: string, sourceFile = '', room: Room = 'winamax'
         add(streetContrib, player, amount);
         if (kind === 'sb') smallBlindPlayer ??= player;
         if (kind === 'bb') bigBlindPlayer ??= player;
+        // The regular blinds are posted first: anyone else is buying in out of turn.
+        if ((kind === 'sb' && smallBlindPlayer !== player) || (kind === 'bb' && bigBlindPlayer !== player)) deadBlinds.add(player);
         break;
       }
       case 'ante':
@@ -357,6 +367,10 @@ export function parseHand(block: string, sourceFile = '', room: Room = 'winamax'
       case 'call':
       case 'bet': {
         const amount = parseAmount(m[1]);
+        if (kind === 'bet') {
+          const potBefore = [...contrib.values()].reduce((a, b) => a + b, 0);
+          betSizes.push(potBefore > 0 ? Math.round((amount / potBefore) * 100) : 0);
+        }
         add(contrib, player, amount);
         add(streetContrib, player, amount);
         if (kind === 'call' && preflop) preflopCalls++;
@@ -416,9 +430,15 @@ export function parseHand(block: string, sourceFile = '', room: Room = 'winamax'
       folded,
       shown,
       won: (p) => winnings.get(p) ?? 0,
+      deadBlinds,
+      stackBB: (p) => (bigBlind > 0 && stacks.has(p) ? Math.round((stacks.get(p)! / bigBlind) * 10) / 10 : undefined),
       net: (p) => round(round(winnings.get(p) ?? 0) - round(invested(p))),
     },
   );
+
+  const lineIndex = new Map([hero, ...opponents.map((o) => o.name)].map((name, i) => [name, i.toString(36)]));
+  const winners = [...lineIndex].filter(([name]) => (winnings.get(name) ?? 0) > 0).map(([, i]) => i);
+  const line = `${decisions.map((street) => street.map((d) => lineIndex.get(d.player) + d.letter).join('')).join('/')}|${winners.join('')}`;
 
   let allInEv = net;
   let allInAdjusted = false;
@@ -478,6 +498,8 @@ export function parseHand(block: string, sourceFile = '', room: Room = 'winamax'
     heroRake: totalCollected > 0 ? round((rake * heroCollected) / totalCollected) : 0,
     heroAllIn: allIn.has(hero),
     opponents,
+    line,
+    ...(betSizes.length ? { betSizes } : {}),
     sourceFile,
   };
 }

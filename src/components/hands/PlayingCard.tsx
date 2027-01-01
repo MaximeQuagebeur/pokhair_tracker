@@ -2,7 +2,7 @@ import { SUIT_SYMBOLS } from '@/lib/poker/cards';
 import { cn } from '@/lib/utils';
 
 /** Four-colour deck. */
-const SUIT_COLORS: Record<string, string> = { s: '#2c2c2e', h: '#e0302a', d: '#1f6fe5', c: '#1a9a48' };
+export const SUIT_COLORS: Record<string, string> = { s: '#2c2c2e', h: '#e0302a', d: '#1f6fe5', c: '#1a9a48' };
 
 const SIZES = {
   sm: 'w-8 h-[45px]',
@@ -57,16 +57,19 @@ export function PlayingCard({ card, faceDown, size = 'md', className }: PlayingC
   );
 }
 
-/** Compact coloured tile for tables and lists. */
-export function MiniCard({ card }: { card: string }) {
+/** Compact coloured tile for tables and lists. `large`: bigger on wide windows. */
+export function MiniCard({ card, large }: { card: string; large?: boolean }) {
   const suit = suitOf(card);
   return (
     <span
-      className="inline-flex h-[22px] min-w-[26px] items-center justify-center gap-px rounded-[5px] px-1 text-[12px] font-semibold leading-none text-white shadow-[inset_0_-1px_0_rgb(0_0_0/0.18)] dark:ring-1 dark:ring-inset dark:ring-white/15"
+      className={cn(
+        'inline-flex h-[22px] min-w-[26px] items-center justify-center gap-px rounded-[5px] px-1 text-[12px] font-semibold leading-none text-white shadow-[inset_0_-1px_0_rgb(0_0_0/0.18)] dark:ring-1 dark:ring-inset dark:ring-white/15',
+        large && 'xl:h-[29px] xl:min-w-[34px] xl:rounded-md xl:text-[15px]',
+      )}
       style={{ backgroundColor: SUIT_COLORS[suit] }}
     >
       {rankLabel(card)}
-      <span className="text-[11px]">{SUIT_SYMBOLS[suit]}</span>
+      <span className={cn('text-[11px]', large && 'xl:text-[14px]')}>{SUIT_SYMBOLS[suit]}</span>
     </span>
   );
 }

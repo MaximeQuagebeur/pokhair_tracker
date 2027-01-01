@@ -1,5 +1,7 @@
 import { matchesRoom, roomOf, type GameFilter, type RoomFilter } from './filters';
 import type { SortDir } from './hand-search';
+import { createEmptyStatCounters, ingestHandObservation, type PlayerHandObservation, type PlayerStatCounters } from './player-tagging';
+import { POSITIONS } from './positions';
 import { OPPONENT_FLAGS, type HandOpponent, type HandRecord, type OpponentFlag, type Room } from './types';
 
 /** Directory id of a player: names are only unique within a room. */
@@ -27,6 +29,8 @@ export interface PlayerSummary {
   cashHands: number;
   cashNet: number;
   cashNetBB: number;
+  /** Counters behind the automatic profile. */
+  profile: PlayerStatCounters;
 }
 
 export interface PlayerScope {
@@ -51,6 +55,35 @@ function emptySummary(room: Room, name: string): PlayerSummary {
     cashHands: 0,
     cashNet: 0,
     cashNetBB: 0,
+    profile: createEmptyStatCounters(),
+  };
+}
+
+/** The hand as the profiling engine reads it. */
+export function observeHand(h: HandRecord, o: HandOpponent): PlayerHandObservation {
+  const raises = o.postflopRaises ?? 0;
+  // Older records have neither the stack nor the limp opportunity: no short stack flag, and a deduced opportunity.
+  const older = o.stackBB === undefined;
+  return {
+    activePlayersAtDeal: (h.opponents?.length ?? 0) + 1,
+    isCashGame: h.gameType === 'cash',
+    startingStackBB: o.stackBB ?? 100,
+    postedBlindOutOfTurn: !!o.deadBlind,
+    vpip: !!o.vpip,
+    pfr: !!o.pfr,
+    hadOpenLimpOpportunity: older ? o.position !== 'BB' && (!!o.limp || !o.threeBetOpportunity) : !!o.limpOpportunity,
+    didOpenLimp: !!o.limp && o.position !== 'BB',
+    hadThreeBetOpportunity: !!o.threeBetOpportunity,
+    didThreeBet: !!o.threeBet,
+    postflopBets: (o.postflopAggression ?? 0) - raises,
+    postflopRaises: raises,
+    postflopCalls: o.postflopCalls ?? 0,
+    facedFlopCbet: !!o.cbetFaced,
+    foldedToFlopCbet: !!o.foldToCbet,
+    sawFlop: !!o.sawFlop,
+    wentToShowdown: !!o.showdown && !!o.sawFlop,
+    wonAtShowdown: !!o.wonAtShowdown && !!o.sawFlop,
+    wonWhenSawFlop: !!o.wonAfterFlop,
   };
 }
 
@@ -61,6 +94,7 @@ function addHand(s: PlayerSummary, h: HandRecord, o: HandOpponent) {
   for (const flag of OPPONENT_FLAGS) if (o[flag]) s.counts[flag]++;
   s.postflopAggression += o.postflopAggression ?? 0;
   s.postflopCalls += o.postflopCalls ?? 0;
+  s.profile = ingestHandObservation(s.profile, observeHand(h, o));
   if (h.gameType === 'cash') {
     s.cashHands++;
     s.cashNet += o.net;
@@ -102,6 +136,17 @@ export function playerHands(hands: HandRecord[], room: Room, name: string, game:
     if (opponent) result.push({ hand, opponent });
   }
   return result.sort((a, b) => b.hand.timestamp - a.hand.timestamp || b.hand.id.localeCompare(a.hand.id));
+}
+
+/** Opponent whose cards were shown at showdown; with several of them, the first one to speak after the hero. */
+export function shownVillain(h: HandRecord): HandOpponent | undefined {
+  if (h.endStreet !== 'showdown') return undefined;
+  const shown = (h.opponents ?? []).filter((o) => o.cards?.length);
+  if (shown.length < 2 || !h.heroPosition) return shown[0];
+  const hero = POSITIONS.indexOf(h.heroPosition);
+  const turnsAfterHero = (o: HandOpponent) =>
+    o.position ? (POSITIONS.indexOf(o.position) - hero + POSITIONS.length) % POSITIONS.length || POSITIONS.length : Infinity;
+  return shown.reduce((next, o) => (turnsAfterHero(o) < turnsAfterHero(next) ? o : next));
 }
 
 export function summarizePlayer(room: Room, name: string, entries: PlayerHand[]): PlayerSummary {

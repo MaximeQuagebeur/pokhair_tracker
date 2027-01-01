@@ -93,6 +93,10 @@ const config: Config = {
           '0%': { opacity: '0' },
           '100%': { opacity: '1' },
         },
+        'slide-in': {
+          '0%': { opacity: '0', transform: 'translateX(2rem)' },
+          '100%': { opacity: '1', transform: 'none' },
+        },
         'zoom-in': {
           '0%': { opacity: '0', transform: 'scale(0.97)' },
           '100%': { opacity: '1', transform: 'none' },
@@ -103,6 +107,7 @@ const config: Config = {
         'pop-in': 'pop-in 0.18s cubic-bezier(0.32, 0.72, 0, 1) backwards',
         'sheet-up': 'sheet-up 0.38s cubic-bezier(0.32, 0.72, 0, 1) backwards',
         'fade-in': 'fade-in 0.2s ease-out backwards',
+        'slide-in': 'slide-in 0.28s cubic-bezier(0.32, 0.72, 0, 1) backwards',
         'zoom-in': 'zoom-in 0.22s cubic-bezier(0.32, 0.72, 0, 1) backwards',
       },
     },

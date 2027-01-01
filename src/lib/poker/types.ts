@@ -40,6 +40,8 @@ export const OPPONENT_FLAGS = [
   'pfr',
   // Called the big blind before any raise (open-limp or over-limp).
   'limp',
+  // First decision in a pot nobody raised, outside the big blind.
+  'limpOpportunity',
   'threeBetOpportunity',
   'threeBet',
   'threeBetFaced',
@@ -58,6 +60,10 @@ export const OPPONENT_FLAGS = [
   'sawFlop',
   'showdown',
   'wonAtShowdown',
+  // Collected a pot, with or without showdown, after seeing the flop.
+  'wonAfterFlop',
+  // Posted a blind out of turn, without waiting for the big blind.
+  'deadBlind',
 ] as const;
 export type OpponentFlag = (typeof OPPONENT_FLAGS)[number];
 
@@ -71,7 +77,11 @@ export interface HandOpponent extends Partial<Record<OpponentFlag, true>> {
   cards?: string[];
   /** Postflop bets + raises. */
   postflopAggression?: number;
+  /** Raises among `postflopAggression`. */
+  postflopRaises?: number;
   postflopCalls?: number;
+  /** Stack at the start of the hand, in big blinds. Absent on records synced before the player profiles. */
+  stackBB?: number;
 }
 
 export interface HandRecord {
@@ -137,5 +147,12 @@ export interface HandRecord {
   heroAllIn: boolean;
   /** Players dealt in besides the hero, in seat order. Absent on records synced before the player directory. */
   opponents?: HandOpponent[];
+  /**
+   * Every decision of the hand, "street/street…|winners": one digit for the player (0 = hero, then `opponents` from 1)
+   * and one letter (f fold, x check, c call, b bet, r raise). E.g. "1f0r2c/2x0b2f|0". Absent on older records.
+   */
+  line?: string;
+  /** Size of each bet ("b") of `line`, in order, as a % of the pot before it. */
+  betSizes?: number[];
   sourceFile: string;
 }

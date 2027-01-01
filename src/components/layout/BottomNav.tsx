@@ -7,10 +7,11 @@ import { CirclePlay, type LucideIcon } from 'lucide-react';
 import { MODULES, SETTINGS_MODULE } from '@/lib/modules';
 import { cn } from '@/lib/utils';
 
+const TABS = MODULES.filter((m) => m.enabled && !m.sidebarOnly);
 const ITEMS: { href: string; label: string; icon: LucideIcon }[] = [
-  ...MODULES.filter((m) => m.enabled).slice(0, 2),
+  ...TABS.slice(0, 2),
   { href: '/replayer', label: 'Replayer', icon: CirclePlay },
-  ...MODULES.filter((m) => m.enabled).slice(2),
+  ...TABS.slice(2),
   SETTINGS_MODULE,
 ];
 
