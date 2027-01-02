@@ -35,6 +35,7 @@ import type { HandRecord } from '@/lib/poker/types';
 import { cn, formatNumber, toneClass } from '@/lib/utils';
 import { usePlayersStore, type ProfileFilter } from '@/stores/usePlayersStore';
 import { useRoomStore } from '@/stores/useRoomStore';
+import { useTaggingConfig } from '@/stores/useProfileRulesStore';
 
 const PAGE_SIZE = 100;
 const dayFormat = new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', year: '2-digit' });
@@ -89,7 +90,8 @@ export function PlayerDirectory({ hands, openKey }: { hands: HandRecord[] | unde
   const query = useDeferredValue(search);
 
   const rows = useMemo(() => playerRows(aggregatePlayers(hands ?? [], { room, game })), [hands, room, game]);
-  const profiles = useMemo(() => new Map(rows.map(({ summary }) => [summary.key, evaluatePlayerProfile(summary.profile)])), [rows]);
+  const tagging = useTaggingConfig();
+  const profiles = useMemo(() => new Map(rows.map(({ summary }) => [summary.key, evaluatePlayerProfile(summary.profile, undefined, tagging)])), [rows, tagging]);
   const profileCounts = useMemo(() => {
     const counts = new Map<PlayerProfile, number>();
     for (const { effectiveTag } of profiles.values()) counts.set(effectiveTag, (counts.get(effectiveTag) ?? 0) + 1);

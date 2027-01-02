@@ -10,6 +10,8 @@ interface NumberFieldProps {
   label: string;
   min?: number;
   max?: number;
+  /** Rounds what is typed. */
+  decimals?: number;
   optional?: boolean;
   placeholder?: string;
   suffix?: string;
@@ -20,13 +22,14 @@ interface NumberFieldProps {
 const show = (value: number | null) => (value === null ? '' : value.toLocaleString('fr-FR', { maximumFractionDigits: 2, useGrouping: false }));
 
 /** Decimal field (comma or dot), committed on Enter or when it loses the focus; an invalid entry is reverted. */
-export function NumberField({ value, onCommit, label, min = 0, max = 100_000, optional, placeholder, suffix, autoFocus, className }: NumberFieldProps) {
+export function NumberField({ value, onCommit, label, min = 0, max = 100_000, decimals, optional, placeholder, suffix, autoFocus, className }: NumberFieldProps) {
   const [draft, setDraft] = useState(() => show(value));
   useEffect(() => setDraft(show(value)), [value]);
 
   const commit = () => {
     const text = draft.trim().replace(',', '.');
-    const next = text === '' ? (optional ? null : Number.NaN) : Number(text);
+    const typed = text === '' ? (optional ? null : Number.NaN) : Number(text);
+    const next = typed === null || decimals === undefined ? typed : Math.round(typed * 10 ** decimals) / 10 ** decimals;
     if (next !== null && !(next >= min && next <= max)) return setDraft(show(value));
     setDraft(show(next));
     if (next !== value) onCommit(next);

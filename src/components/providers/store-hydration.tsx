@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import { useDashboardStore } from '@/stores/useDashboardStore';
 import { useHandFilterStore } from '@/stores/useHandFilterStore';
+import { useProfileRulesStore } from '@/stores/useProfileRulesStore';
 import { useRoomStore } from '@/stores/useRoomStore';
 import { useScopeStore } from '@/stores/useScopeStore';
 
@@ -16,6 +17,7 @@ export function StoreHydration() {
     void useScopeStore.persist.rehydrate();
     void useDashboardStore.persist.rehydrate();
     void useHandFilterStore.persist.rehydrate();
+    void useProfileRulesStore.persist.rehydrate();
   }, []);
   return null;
 }

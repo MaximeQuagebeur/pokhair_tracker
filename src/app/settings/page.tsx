@@ -5,6 +5,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { CircleCheck, Cloud, CloudOff, LoaderCircle, RefreshCw, TriangleAlert } from 'lucide-react';
 import { RoomLogo } from '@/components/layout/room-logo';
 import { SyncStatus } from '@/components/layout/sync-status';
+import { ProfileRulesSection } from '@/components/players/profile-rules';
 import { useSync } from '@/components/providers/sync-provider';
 import { Button } from '@/components/ui/button';
 import { List, ListRow, ListSection } from '@/components/ui/list';
@@ -299,6 +300,8 @@ export default function SettingsPage() {
         </ListSection>
         {isDesktop && <DesktopCloudSection />}
         {isCloudWeb && !offline && <WebCloudSection />}
+
+        <ProfileRulesSection />
 
         <ListSection title="Données" footer="Les fichiers source ne sont jamais modifiés.">
           <List>

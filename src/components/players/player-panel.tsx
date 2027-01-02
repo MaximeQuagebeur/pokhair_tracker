@@ -56,6 +56,7 @@ import { cn, signed } from '@/lib/utils';
 import { useHandFilterStore } from '@/stores/useHandFilterStore';
 import { usePlayersStore } from '@/stores/usePlayersStore';
 import { useScopeStore } from '@/stores/useScopeStore';
+import { useTaggingConfig } from '@/stores/useProfileRulesStore';
 
 const TABS = [
   { value: 'overview', label: 'Vue d’ensemble' },
@@ -494,7 +495,8 @@ export function PlayerPanel({ room, name, hands, rows, onClose }: PlayerPanelPro
 
   const entries = useMemo(() => playerHands(hands, room, name, game), [hands, room, name, game]);
   const summary = useMemo(() => summarizePlayer(room, name, entries), [room, name, entries]);
-  const profile = useMemo(() => evaluatePlayerProfile(summary.profile), [summary]);
+  const tagging = useTaggingConfig();
+  const profile = useMemo(() => evaluatePlayerProfile(summary.profile, undefined, tagging), [summary, tagging]);
   const fieldStats = useMemo(() => rows.filter((r) => r.summary.room === room).map((r) => r.stats), [rows, room]);
   const comparisons = useMemo(() => compareToField(playerStats(summary), fieldStats).slice(0, 8), [summary, fieldStats]);
 
